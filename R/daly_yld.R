@@ -113,7 +113,8 @@ daly_calc_paf_los <- function(
   out_col,
   los_draws = NULL,
   profile_draws = NULL,
-  conf_level = 0.95
+  conf_level = 0.95,
+  by_profile = FALSE
 ) {
   # Input validation
   if (!is.list(profiles_with_los) || is.data.frame(profiles_with_los)) {
@@ -159,7 +160,7 @@ daly_calc_paf_los <- function(
     stop(sprintf(
       paste0(
         "Column(s) not found in P_Lk_prime_tbl: %s. incidence_col defaults ",
-        "to 'N_NF_L', the non-fatal incidence column already returned by ",
+        "to 'N_NF_hL', the per-hospital non-fatal incidence column of the facility_level element returned by ",
         "daly_calc_pathogen_fraction_nonfatal()."
       ),
       paste(missing_tbl_cols, collapse = ", ")
@@ -226,6 +227,15 @@ daly_calc_paf_los <- function(
   # all-susceptible term already contributes exactly zero by construction).
   profile_term <- rep(NA_real_, n_row)
   term_draws <- vector("list", n_row)
+  prof_rows <- vector("list", n_row)
+
+  # Profile draws split once by pathogen (and hospital) for fast lookup
+  pd_split <- NULL
+  if (!is.null(los_draws) && !is.null(profile_draws)) {
+    pd_hosp <- if ("hospital" %in% names(profile_draws)) as.character(profile_draws$hospital) else ""
+    pd_split <- split(seq_len(nrow(profile_draws)),
+                      paste(.name_key(profile_draws$pathogen), pd_hosp, sep = "\r"))
+  }
   n_unmatched_pathogen <- 0L
   n_unmatched_hospital <- 0L
 
@@ -308,10 +318,31 @@ daly_calc_paf_los <- function(
 
     profile_term[i] <- sum(term_vec, na.rm = TRUE)
 
+    if (by_profile) {
+      pcol <- intersect(c("profile_delta", "profile"), names(resist))[1L]
+      pr <- data.frame(
+        P_Lk_prime_tbl[rep(i, nrow(resist)), , drop = FALSE],
+        profile = if (is.na(pcol)) as.character(seq_len(nrow(resist))) else as.character(resist[[pcol]]),
+        dominant_class = as.character(resist[[dominant_class_col]]),
+        R_prime = p,
+        LOSR_years = losr,
+        stringsAsFactors = FALSE, check.names = FALSE
+      )
+      if (mode == "attributable") pr$LOSS_years <- resist[[loss_col]]
+      pr$profile_term <- term_vec
+      rownames(pr) <- NULL
+      prof_rows[[i]] <- pr
+    }
+
     if (!is.null(los_draws)) {
+      pd_i <- NULL
+      if (!is.null(pd_split)) {
+        idx <- pd_split[[paste(.name_key(path), if (is.na(hosp_i)) "" else hosp_i, sep = "\r")]]
+        if (!is.null(idx)) pd_i <- profile_draws[idx, , drop = FALSE]
+      }
       term_draws[[i]] <- .yld_term_draws(
         mode, resist, path, hosp_i, probability_col, dominant_class_col,
-        los_draws, profile_draws
+        los_draws, pd_i
       )
     }
   }
@@ -332,7 +363,7 @@ daly_calc_paf_los <- function(
   out <- P_Lk_prime_tbl
   out$I_L <- out[[incidence_col]]
   out$DW_L <- dw_vec
-  out$profile_term <- round(profile_term, 6L)
+  out$profile_term <- profile_term
   out[[out_col]] <- out$I_L * out[[plk_col]] * out$DW_L * out$profile_term
 
   if (!is.null(los_draws)) {
@@ -353,11 +384,12 @@ daly_calc_paf_los <- function(
     out[[paste0(out_col, "_upper")]] <- hi
     out$n_draws <- nd
     out$uncertainty_sources <- src
-    if (any(src == "LOS only", na.rm = TRUE)) {
-      message(
-        "No profile_draws supplied: intervals include LOS uncertainty only ",
-        "(profile probabilities held at their point estimates)."
-      )
+    n_los_only <- sum(src == "LOS only", na.rm = TRUE)
+    if (n_los_only > 0L) {
+      message(sprintf(
+        "%d row(s) have no profile draws: their intervals include LOS uncertainty only (profile probabilities held at their point estimates).",
+        n_los_only
+      ))
     }
   }
 
@@ -366,7 +398,35 @@ daly_calc_paf_los <- function(
     out_col, n_row, out_col, sum(out[[out_col]], na.rm = TRUE)
   ))
 
-  out
+  if (!by_profile) return(out)
+
+  # Profile-level YLD: one row per (hospital x) pathogen x resistant profile;
+  # rows sum to the pathogen total. Intervals use the same paired draws.
+  alpha <- (1 - conf_level) / 2
+  prof_list <- lapply(seq_len(n_row), function(i) {
+    pr <- prof_rows[[i]]
+    if (is.null(pr)) return(NULL)
+    pr$I_L <- out$I_L[i]
+    pr$DW_L <- out$DW_L[i]
+    pr[[out_col]] <- pr$I_L * pr[[plk_col]] * pr$DW_L * pr$profile_term
+    if (!is.null(los_draws)) {
+      td <- term_draws[[i]]
+      lo <- hi <- rep(NA_real_, nrow(pr))
+      if (!is.null(td) && !is.null(td$by_profile)) {
+        y <- out$I_L[i] * out[[plk_col]][i] * out$DW_L[i] * td$by_profile
+        lo <- apply(y, 2, stats::quantile, alpha, na.rm = TRUE, names = FALSE)
+        hi <- apply(y, 2, stats::quantile, 1 - alpha, na.rm = TRUE, names = FALSE)
+      }
+      pr[[paste0(out_col, "_lower")]] <- lo
+      pr[[paste0(out_col, "_upper")]] <- hi
+      pr$uncertainty_sources <- if (is.null(td)) NA_character_ else td$source
+    }
+    pr
+  })
+  prof_tbl <- do.call(rbind, prof_list)
+  if (is.null(prof_tbl)) prof_tbl <- data.frame()
+  rownames(prof_tbl) <- NULL
+  list(total = out, by_profile = prof_tbl)
 }
 
 # Draws of the profile term sum_delta R'_delta * LOSR_d*(delta) (associated) or
@@ -377,7 +437,7 @@ daly_calc_paf_los <- function(
 # at its point-estimate assignment.
 .yld_term_draws <- function(mode, resist, path, hosp, probability_col,
                             dominant_class_col, los_draws, profile_draws) {
-  empty <- list(draws = numeric(), source = NA_character_)
+  empty <- list(draws = numeric(), by_profile = NULL, source = NA_character_)
   key_parts <- strsplit(names(los_draws), " | ", fixed = TRUE)
   find <- function(cls) {
     for (k in seq_along(key_parts)) {
@@ -413,19 +473,19 @@ daly_calc_paf_los <- function(
   p_pt <- resist[[probability_col]]
   src <- "LOS only"
   P <- NULL
-  if (!is.null(profile_draws)) {
-    pd <- profile_draws[.name_key(profile_draws$pathogen) == .name_key(path), , drop = FALSE]
-    if (!is.na(hosp) && "hospital" %in% names(pd)) pd <- pd[pd$hospital == hosp, , drop = FALSE]
+  if (!is.null(profile_draws) && nrow(profile_draws) > 0L) {
+    # profile_draws: this pathogen (and hospital) only
+    pd <- profile_draws
     pcol <- intersect(c("profile_delta", "profile"), names(resist))[1L]
-    if (nrow(pd) > 0L && !is.na(pcol)) {
+    if (!is.na(pcol)) {
       draws_id <- sort(unique(pd$draw))
       B <- min(B, length(draws_id))
-      P <- vapply(as.character(resist[[pcol]]), function(pr) {
-        v <- pd$probability[pd$profile == pr]
-        names(v) <- pd$draw[pd$profile == pr]
-        unname(v[as.character(draws_id[seq_len(B)])])
-      }, numeric(B))
-      P <- matrix(P, nrow = B)
+      d_use <- draws_id[seq_len(B)]
+      P <- matrix(NA_real_, nrow = B, ncol = nrow(resist))
+      ri <- match(as.character(pd$profile), as.character(resist[[pcol]]))
+      bi <- match(pd$draw, d_use)
+      ok <- !is.na(ri) & !is.na(bi)
+      P[cbind(bi[ok], ri[ok])] <- pd$probability[ok]
       src <- "LOS + profile"
     }
   }
@@ -437,7 +497,8 @@ daly_calc_paf_los <- function(
     S <- matrix(vapply(dcls, function(cc) s_d[[cc]][seq_len(B)], numeric(B)) / 365, nrow = B)
     R <- R - S
   }
-  list(draws = rowSums(P * R, na.rm = TRUE), source = src)
+  contrib <- P * R
+  list(draws = rowSums(contrib, na.rm = TRUE), by_profile = contrib, source = src)
 }
 
 
@@ -516,8 +577,13 @@ daly_calc_paf_los <- function(
 #' @param plk_col Character. P'_Lk column in \code{P_Lk_prime_tbl}. Default
 #'   \code{"P_Lk_prime"}.
 #' @param incidence_col Character. I_L column in \code{P_Lk_prime_tbl}.
-#'   Default \code{"N_NF_L"} (the column already produced by
-#'   \code{daly_calc_pathogen_fraction_nonfatal()}).
+#'   Default \code{"N_NF_hL"}: the per-hospital denominator in the
+#'   \code{facility_level} element of
+#'   \code{daly_calc_pathogen_fraction_nonfatal()}. For its pooled
+#'   \code{P_Lk_prime} element use \code{"N_NF_L"}. To use the direct count
+#'   of non-fatal incident cases instead, join the \code{I_h_L} column of
+#'   \code{daly_count_non_fatal_incident_cases()} onto \code{P_Lk_prime_tbl}
+#'   (by hospital) and set \code{incidence_col = "I_h_L"}.
 #' @param facility_col Character or \code{NULL}. Facility identifier column
 #'   in \code{P_Lk_prime_tbl}. Default \code{NULL}.
 #' @param facility_name Character or \code{NULL}. Restrict to a single
@@ -548,6 +614,19 @@ daly_calc_paf_los <- function(
 #'   held at their point estimates and the interval reflects LOS uncertainty
 #'   only (\code{uncertainty_sources = "LOS only"}).
 #' @param conf_level Numeric. Confidence level of the interval. Default 0.95.
+#' @param by_profile Logical. Also return YLD per resistant profile. Default
+#'   \code{FALSE}.
+#'
+#' @section Profile-level output:
+#' With \code{by_profile = TRUE} the result is a list: \code{total} (the
+#' table described under Value) and \code{by_profile}, one row per row of
+#' \code{P_Lk_prime_tbl} x resistant profile, with \code{profile},
+#' \code{dominant_class}, \code{R_prime} (profile probability),
+#' \code{LOSR_years} (and \code{LOSS_years} for the attributable version),
+#' \code{profile_term} (R' x LOSR, or R' x (LOSR - LOSS)), \code{I_L},
+#' \code{DW_L} and the profile's YLD. Profile YLDs sum to the row's total.
+#' With \code{los_draws} (and \code{profile_draws}) each profile also gets
+#' percentile intervals from the same paired draws as the total.
 #'
 #' @section Hospital-specific profiles:
 #' When \code{profiles_with_los} carries a \code{hospital} column (from
@@ -569,7 +648,7 @@ daly_calc_yld_associated <- function(
   DW_sepsis = NULL,
   pathogen_col = "pathogen",
   plk_col = "P_Lk_prime",
-  incidence_col = "N_NF_L",
+  incidence_col = "N_NF_hL",
   facility_col = NULL,
   facility_name = NULL,
   facility_state_map = NULL,
@@ -580,7 +659,8 @@ daly_calc_yld_associated <- function(
   losr_col = "LOSR_years",
   los_draws = NULL,
   profile_draws = NULL,
-  conf_level = 0.95
+  conf_level = 0.95,
+  by_profile = FALSE
 ) {
   .daly_yld_direct(
     mode = "associated",
@@ -603,7 +683,8 @@ daly_calc_yld_associated <- function(
     out_col = "YLD_associated",
     los_draws = los_draws,
     profile_draws = profile_draws,
-    conf_level = conf_level
+    conf_level = conf_level,
+    by_profile = by_profile
   )
 }
 
@@ -649,7 +730,7 @@ daly_calc_yld_attributable <- function(
   DW_sepsis = NULL,
   pathogen_col = "pathogen",
   plk_col = "P_Lk_prime",
-  incidence_col = "N_NF_L",
+  incidence_col = "N_NF_hL",
   facility_col = NULL,
   facility_name = NULL,
   facility_state_map = NULL,
@@ -661,7 +742,8 @@ daly_calc_yld_attributable <- function(
   loss_col = "LOSS_years",
   los_draws = NULL,
   profile_draws = NULL,
-  conf_level = 0.95
+  conf_level = 0.95,
+  by_profile = FALSE
 ) {
   .daly_yld_direct(
     mode = "attributable",
@@ -684,6 +766,7 @@ daly_calc_yld_attributable <- function(
     out_col = "YLD_attributable",
     los_draws = los_draws,
     profile_draws = profile_draws,
-    conf_level = conf_level
+    conf_level = conf_level,
+    by_profile = by_profile
   )
 }

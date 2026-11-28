@@ -11,7 +11,7 @@ daly_calc_yld_associated(
   DW_sepsis = NULL,
   pathogen_col = "pathogen",
   plk_col = "P_Lk_prime",
-  incidence_col = "N_NF_L",
+  incidence_col = "N_NF_hL",
   facility_col = NULL,
   facility_name = NULL,
   facility_state_map = NULL,
@@ -22,7 +22,8 @@ daly_calc_yld_associated(
   losr_col = "LOSR_years",
   los_draws = NULL,
   profile_draws = NULL,
-  conf_level = 0.95
+  conf_level = 0.95,
+  by_profile = FALSE
 )
 }
 \arguments{
@@ -49,8 +50,13 @@ weight caveat").}
 \code{"P_Lk_prime"}.}
 
 \item{incidence_col}{Character. I_L column in \code{P_Lk_prime_tbl}.
-Default \code{"N_NF_L"} (the column already produced by
-\code{daly_calc_pathogen_fraction_nonfatal()}).}
+Default \code{"N_NF_hL"}: the per-hospital denominator in the
+\code{facility_level} element of
+\code{daly_calc_pathogen_fraction_nonfatal()}. For its pooled
+\code{P_Lk_prime} element use \code{"N_NF_L"}. To use the direct count
+of non-fatal incident cases instead, join the \code{I_h_L} column of
+\code{daly_count_non_fatal_incident_cases()} onto \code{P_Lk_prime_tbl}
+(by hospital) and set \code{incidence_col = "I_h_L"}.}
 
 \item{facility_col}{Character or \code{NULL}. Facility identifier column
 in \code{P_Lk_prime_tbl}. Default \code{NULL}.}
@@ -92,6 +98,9 @@ held at their point estimates and the interval reflects LOS uncertainty
 only (\code{uncertainty_sources = "LOS only"}).}
 
 \item{conf_level}{Numeric. Confidence level of the interval. Default 0.95.}
+
+\item{by_profile}{Logical. Also return YLD per resistant profile. Default
+\code{FALSE}.}
 }
 \value{
 \code{P_Lk_prime_tbl} augmented with \code{I_L}, \code{DW_L},
@@ -158,6 +167,19 @@ profile-specific \code{LOSR_years} separately, sourcing \code{DW_L} from
 \code{DW_sepsis} is not supplied directly. Prefer supplying a pure
 disability weight via the \code{DW_sepsis} scalar for this pathway.
 }
+\section{Profile-level output}{
+
+With \code{by_profile = TRUE} the result is a list: \code{total} (the
+table described under Value) and \code{by_profile}, one row per row of
+\code{P_Lk_prime_tbl} x resistant profile, with \code{profile},
+\code{dominant_class}, \code{R_prime} (profile probability),
+\code{LOSR_years} (and \code{LOSS_years} for the attributable version),
+\code{profile_term} (R' x LOSR, or R' x (LOSR - LOSS)), \code{I_L},
+\code{DW_L} and the profile's YLD. Profile YLDs sum to the row's total.
+With \code{los_draws} (and \code{profile_draws}) each profile also gets
+percentile intervals from the same paired draws as the total.
+}
+
 \section{Hospital-specific profiles}{
 
 When \code{profiles_with_los} carries a \code{hospital} column (from

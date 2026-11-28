@@ -717,7 +717,8 @@ daly_calc_deaths_by_syndrome <- function(d_j = NULL,
 #' @param facility_name Character or \code{NULL}. Restrict to one hospital.
 #'
 #' @return Data frame with \code{facility_col} (when given),
-#'   \code{syndrome_col} and \code{N_NF_L} (distinct discharged admissions).
+#'   \code{syndrome_col} and \code{I_h_L} (distinct discharged admissions,
+#'   the non-fatal incident cases \eqn{I_{h,L}}).
 #'   Hospital x syndrome combinations with no discharged admission are not
 #'   listed.
 #' @export
@@ -811,16 +812,16 @@ daly_count_non_fatal_incident_cases <- function(data,
     dplyr::group_by(dplyr::across(dplyr::all_of(group_vars))) %>%
     dplyr::summarise(
       .syn_label = dplyr::first(as.character(.data[[syndrome_col]])),
-      N_NF_L = dplyr::n_distinct(.data[[admission_col]]),
+      I_h_L = dplyr::n_distinct(.data[[admission_col]]),
       .groups = "drop"
     ) %>%
     as.data.frame()
   result[[syndrome_col]] <- result$.syn_label
-  result <- result[, c(facility_col, syndrome_col, "N_NF_L"), drop = FALSE]
+  result <- result[, c(facility_col, syndrome_col, "I_h_L"), drop = FALSE]
 
   message(sprintf(
     "Non-fatal incident cases: %d discharged admission(s) across %d syndrome(s)%s.",
-    sum(result$N_NF_L),
+    sum(result$I_h_L),
     dplyr::n_distinct(result[[syndrome_col]]),
     if (!is.null(facility_col)) sprintf(" and %d hospital(s)", dplyr::n_distinct(result[[facility_col]])) else ""
   ))

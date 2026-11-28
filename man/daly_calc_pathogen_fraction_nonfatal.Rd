@@ -10,7 +10,7 @@ daly_calc_pathogen_fraction_nonfatal(
   syndrome_name,
   specimen_col = NULL,
   specimen_name = NULL,
-  polymicrobial_col,
+  polymicrobial_col = NULL,
   patient_col,
   pathogen_col,
   outcome_col,
@@ -18,7 +18,8 @@ daly_calc_pathogen_fraction_nonfatal(
   glass_ref = NULL,
   facility_col = NULL,
   facility_name = NULL,
-  pathogen_name = NULL
+  pathogen_name = NULL,
+  polymicrobial_weight = c("full", "split")
 )
 }
 \arguments{
@@ -34,10 +35,11 @@ If \code{NULL}, no specimen filter is applied.}
 \item{specimen_name}{Character or NULL. Specimen to restrict to (e.g.,
 \code{"Blood"}). Required when \code{specimen_col} is provided.}
 
-\item{polymicrobial_col}{Character. Column flagging polymicrobial patients
-(1 = polymicrobial, 0 = monomicrobial).}
+\item{polymicrobial_col}{Character or \code{NULL}. Column flagging
+polymicrobial rows (1/0); needed only for the GLASS filter.}
 
-\item{patient_col}{Character. Unique patient identifier column.}
+\item{patient_col}{Character. Case identifier column. Use an admission ID
+to count admissions.}
 
 \item{pathogen_col}{Character. Pathogen (organism) column (k).}
 
@@ -59,29 +61,71 @@ pooled P_LK.}
 \item{facility_name}{Character or NULL. Restricts to a single facility.}
 
 \item{pathogen_name}{Character vector or NULL. Filter to specific pathogen(s).}
+
+\item{polymicrobial_weight}{One of \code{"full"} (default) or
+\code{"split"}. See "Cases with more than one pathogen".}
 }
 \value{
-A list with \code{P_Lk_prime} (pooled distribution, with column
-  \code{P_Lk_prime}) and, when \code{facility_col} is supplied without
-  \code{facility_name}, \code{facility_level}.
+A list with \code{P_Lk_prime} (pooled over hospitals:
+  \code{pathogen_col}, \code{N_NF_LK}, \code{N_NF_L}, \code{P_Lk_prime})
+  and, when \code{facility_col} is supplied without \code{facility_name},
+  \code{facility_level}: one row per hospital x pathogen with
+  \code{N_NF_hLK} (numerator), \code{N_NF_hL} (the hospital's
+  denominator) and \code{P_Lk_prime}. Pooled fractions are sums of
+  numerators over sums of denominators.
 }
 \description{
-Computes the non-fatal pathogen distribution for an infectious syndrome
-(L): the fractional contribution of each pathogen (k) among patients who
-were discharged alive. Its \code{P_Lk_prime} element is the input expected
-by \code{daly_calc_incidence_from_cfr()} and \code{daly_calc_yld()}.
+Computes, for an infectious syndrome L, the share of non-fatal
+(discharged) cases associated with each pathogen k, per hospital and pooled:
 }
 \details{
-Weighting mirrors \code{daly_calc_pathogen_fraction_fatal()}: each patient
-contributes total weight 1, split equally across their valid pathogens, and
-GLASS filtering applies to polymicrobial patients only.
+\deqn{P'_{h,L,k} = \frac{N^{NF}_{h,L,k}}{N^{NF}_{h,L}}}
+
+(columns \code{N_NF_hLK} and \code{N_NF_hL} of \code{facility_level}).
 }
+\section{Cases with more than one pathogen (\code{polymicrobial_weight})}{
+
+\describe{
+  \item{\code{"full"} (default)}{Each case counts fully for every pathogen
+    it has: \eqn{N^{NF}_{h,L,k}} is the number of distinct discharged cases
+    with pathogen k, and \eqn{N^{NF}_{h,L}} is the number of distinct
+    discharged cases with syndrome L in hospital h (counted before any
+    pathogen, GLASS or blank-pathogen filtering); it equals \code{I_h_L}
+    from \code{daly_count_non_fatal_incident_cases()} for the same data. This
+    matches pathogen-specific models in which a case with several pathogens
+    enters each pathogen's model. Fractions sum to more than 1 when cases
+    have several pathogens, so pathogen-specific burdens computed from them
+    overlap and must not be summed across pathogens.}
+  \item{\code{"split"}}{Each case has total weight 1, split equally across
+    its \eqn{m} pathogens (weight \eqn{1/m}); \eqn{N^{NF}_{h,L}} is the
+    number of cases retained after filtering. Fractions sum to 1, so
+    pathogen-specific burdens add up to the syndrome total.}
+}
+
+Use an admission identifier as \code{patient_col} (e.g.
+\code{"readmission_id"}) to count admissions, so the denominator matches
+\eqn{I_{h,L}}. Rows with a blank or missing pathogen are dropped from the
+numerator (reported in a message). The GLASS filter, when \code{glass_ref}
+is given, applies to rows flagged in \code{polymicrobial_col} only; with a
+reference table and no \code{specimen_name}, all pathogens in the table are
+valid. \code{pathogen_name} restricts the pathogens returned but, with
+\code{"full"}, not the denominator.
+}
+
 \examples{
 fac <- data.frame(
-  patient_id = sprintf("P\%02d", 1:6), syndrome = "BSI", poly = 0,
-  organism = c("E. coli", "E. coli", "E. coli", "K. pneumoniae", "K. pneumoniae", "S. aureus"),
-  outcome = c("Discharged", "Discharged", "Death", "Discharged", "Discharged", "Death")
+  patient_id = c("P01", "P02", "P03", "P04", "P04", "P05", "P06"),
+  syndrome = "BSI", poly = c(0, 0, 0, 1, 1, 0, 0),
+  organism = c(
+    "E. coli", "E. coli", "E. coli", "K. pneumoniae", "E. coli",
+    "K. pneumoniae", "S. aureus"
+  ),
+  outcome = c(
+    "Discharged", "Discharged", "Death", "Discharged", "Discharged",
+    "Discharged", "Death"
+  )
 )
+# P04 has two pathogens: counted fully for each
 daly_calc_pathogen_fraction_nonfatal(fac, "syndrome", "BSI",
   polymicrobial_col = "poly", patient_col = "patient_id",
   pathogen_col = "organism", outcome_col = "outcome"

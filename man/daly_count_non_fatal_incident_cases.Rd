@@ -41,7 +41,8 @@ counts are returned per hospital; \code{NULL} pools all records.}
 }
 \value{
 Data frame with \code{facility_col} (when given),
-  \code{syndrome_col} and \code{N_NF_L} (distinct discharged admissions).
+  \code{syndrome_col} and \code{I_h_L} (distinct discharged admissions,
+  the non-fatal incident cases \eqn{I_{h,L}}).
   Hospital x syndrome combinations with no discharged admission are not
   listed.
 }
