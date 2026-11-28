@@ -1,10 +1,8 @@
 # Calculate non-fatal pathogen distribution (P'\_{Lk})
 
-Computes the non-fatal pathogen distribution for an infectious syndrome
-(L): the fractional contribution of each pathogen (k) among patients who
-were discharged alive. Its `P_Lk_prime` element is the input expected by
-[`daly_calc_incidence_from_cfr()`](https://saketlab.github.io/anumaan/reference/daly_calc_incidence_from_cfr.md)
-and `daly_calc_yld()`.
+Computes, for an infectious syndrome L, the share of non-fatal
+(discharged) cases associated with each pathogen k, per hospital and
+pooled:
 
 ## Usage
 
@@ -15,7 +13,7 @@ daly_calc_pathogen_fraction_nonfatal(
   syndrome_name,
   specimen_col = NULL,
   specimen_name = NULL,
-  polymicrobial_col,
+  polymicrobial_col = NULL,
   patient_col,
   pathogen_col,
   outcome_col,
@@ -23,7 +21,8 @@ daly_calc_pathogen_fraction_nonfatal(
   glass_ref = NULL,
   facility_col = NULL,
   facility_name = NULL,
-  pathogen_name = NULL
+  pathogen_name = NULL,
+  polymicrobial_weight = c("full", "split")
 )
 ```
 
@@ -53,12 +52,13 @@ daly_calc_pathogen_fraction_nonfatal(
 
 - polymicrobial_col:
 
-  Character. Column flagging polymicrobial patients (1 = polymicrobial,
-  0 = monomicrobial).
+  Character or `NULL`. Column flagging polymicrobial rows (1/0); needed
+  only for the GLASS filter.
 
 - patient_col:
 
-  Character. Unique patient identifier column.
+  Character. Case identifier column. Use an admission ID to count
+  admissions.
 
 - pathogen_col:
 
@@ -94,38 +94,82 @@ daly_calc_pathogen_fraction_nonfatal(
 
   Character vector or NULL. Filter to specific pathogen(s).
 
+- polymicrobial_weight:
+
+  One of `"full"` (default) or `"split"`. See "Cases with more than one
+  pathogen".
+
 ## Value
 
-A list with `P_Lk_prime` (pooled distribution, with column `P_Lk_prime`)
-and, when `facility_col` is supplied without `facility_name`,
-`facility_level`.
+A list with `P_Lk_prime` (pooled over hospitals: `pathogen_col`,
+`N_NF_LK`, `N_NF_L`, `P_Lk_prime`) and, when `facility_col` is supplied
+without `facility_name`, `facility_level`: one row per hospital x
+pathogen with `N_NF_hLK` (numerator), `N_NF_hL` (the hospital's
+denominator) and `P_Lk_prime`. Pooled fractions are sums of numerators
+over sums of denominators.
 
 ## Details
 
-Weighting mirrors
-[`daly_calc_pathogen_fraction_fatal()`](https://saketlab.github.io/anumaan/reference/daly_calc_pathogen_fraction_fatal.md):
-each patient contributes total weight 1, split equally across their
-valid pathogens, and GLASS filtering applies to polymicrobial patients
-only.
+\$\$P'\_{h,L,k} = \frac{N^{NF}\_{h,L,k}}{N^{NF}\_{h,L}}\$\$
+
+(columns `N_NF_hLK` and `N_NF_hL` of `facility_level`).
+
+## Cases with more than one pathogen (`polymicrobial_weight`)
+
+- `"full"` (default):
+
+  Each case counts fully for every pathogen it has: \\N^{NF}\_{h,L,k}\\
+  is the number of distinct discharged cases with pathogen k, and
+  \\N^{NF}\_{h,L}\\ is the number of distinct discharged cases with
+  syndrome L in hospital h (counted before any pathogen, GLASS or
+  blank-pathogen filtering); it equals `I_h_L` from
+  [`daly_count_non_fatal_incident_cases()`](https://saketlab.github.io/anumaan/reference/daly_count_non_fatal_incident_cases.md)
+  for the same data. This matches pathogen-specific models in which a
+  case with several pathogens enters each pathogen's model. Fractions
+  sum to more than 1 when cases have several pathogens, so
+  pathogen-specific burdens computed from them overlap and must not be
+  summed across pathogens.
+
+- `"split"`:
+
+  Each case has total weight 1, split equally across its \\m\\ pathogens
+  (weight \\1/m\\); \\N^{NF}\_{h,L}\\ is the number of cases retained
+  after filtering. Fractions sum to 1, so pathogen-specific burdens add
+  up to the syndrome total.
+
+Use an admission identifier as `patient_col` (e.g. `"readmission_id"`)
+to count admissions, so the denominator matches \\I\_{h,L}\\. Rows with
+a blank or missing pathogen are dropped from the numerator (reported in
+a message). The GLASS filter, when `glass_ref` is given, applies to rows
+flagged in `polymicrobial_col` only; with a reference table and no
+`specimen_name`, all pathogens in the table are valid. `pathogen_name`
+restricts the pathogens returned but, with `"full"`, not the
+denominator.
 
 ## Examples
 
 ``` r
 fac <- data.frame(
-  patient_id = sprintf("P%02d", 1:6), syndrome = "BSI", poly = 0,
-  organism = c("E. coli", "E. coli", "E. coli", "K. pneumoniae", "K. pneumoniae", "S. aureus"),
-  outcome = c("Discharged", "Discharged", "Death", "Discharged", "Discharged", "Death")
+  patient_id = c("P01", "P02", "P03", "P04", "P04", "P05", "P06"),
+  syndrome = "BSI", poly = c(0, 0, 0, 1, 1, 0, 0),
+  organism = c(
+    "E. coli", "E. coli", "E. coli", "K. pneumoniae", "E. coli",
+    "K. pneumoniae", "S. aureus"
+  ),
+  outcome = c(
+    "Discharged", "Discharged", "Death", "Discharged", "Discharged",
+    "Discharged", "Death"
+  )
 )
+# P04 has two pathogens: counted fully for each
 daly_calc_pathogen_fraction_nonfatal(fac, "syndrome", "BSI",
   polymicrobial_col = "poly", patient_col = "patient_id",
   pathogen_col = "organism", outcome_col = "outcome"
 )
-#> P'LK computed: 2 pathogen(s), N^NF_L = 4 patient(s).
+#> P'LK computed (full weighting): 2 pathogen(s), N^NF_L = 4 case(s).
 #> $P_Lk_prime
-#> # A tibble: 2 × 4
-#>   organism      N_NF_LK N_NF_L P_Lk_prime
-#>   <chr>           <dbl>  <int>      <dbl>
-#> 1 E. coli             2      4        0.5
-#> 2 K. pneumoniae       2      4        0.5
+#>        organism N_NF_LK N_NF_L P_Lk_prime
+#> 1       E. coli       3      4       0.75
+#> 2 K. pneumoniae       2      4       0.50
 #> 
 ```

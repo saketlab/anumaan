@@ -31,7 +31,7 @@ equation:"><meta property="og:image" content="https://saketlab.github.io/anumaan
 
     <a class="navbar-brand me-2" href="../index.html">anumaan</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.0.9047</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.0.9048</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -85,7 +85,7 @@ equation:</p>
 <span>  DW_sepsis <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  pathogen_col <span class="op">=</span> <span class="st">"pathogen"</span>,</span>
 <span>  plk_col <span class="op">=</span> <span class="st">"P_Lk_prime"</span>,</span>
-<span>  incidence_col <span class="op">=</span> <span class="st">"N_NF_L"</span>,</span>
+<span>  incidence_col <span class="op">=</span> <span class="st">"N_NF_hL"</span>,</span>
 <span>  facility_col <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  facility_name <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  facility_state_map <span class="op">=</span> <span class="cn">NULL</span>,</span>
@@ -97,7 +97,8 @@ equation:</p>
 <span>  loss_col <span class="op">=</span> <span class="st">"LOSS_years"</span>,</span>
 <span>  los_draws <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  profile_draws <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  conf_level <span class="op">=</span> <span class="fl">0.95</span></span>
+<span>  conf_level <span class="op">=</span> <span class="fl">0.95</span>,</span>
+<span>  by_profile <span class="op">=</span> <span class="cn">FALSE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -141,8 +142,13 @@ weight caveat").</p></dd>
 
 <dt id="arg-incidence-col">incidence_col<a class="anchor" aria-label="anchor" href="#arg-incidence-col"></a></dt>
 <dd><p>Character. I_L column in <code>P_Lk_prime_tbl</code>.
-Default <code>"N_NF_L"</code> (the column already produced by
-<code><a href="daly_calc_pathogen_fraction_nonfatal.html">daly_calc_pathogen_fraction_nonfatal()</a></code>).</p></dd>
+Default <code>"N_NF_hL"</code>: the per-hospital denominator in the
+<code>facility_level</code> element of
+<code><a href="daly_calc_pathogen_fraction_nonfatal.html">daly_calc_pathogen_fraction_nonfatal()</a></code>. For its pooled
+<code>P_Lk_prime</code> element use <code>"N_NF_L"</code>. To use the direct count
+of non-fatal incident cases instead, join the <code>I_h_L</code> column of
+<code><a href="daly_count_non_fatal_incident_cases.html">daly_count_non_fatal_incident_cases()</a></code> onto <code>P_Lk_prime_tbl</code>
+(by hospital) and set <code>incidence_col = "I_h_L"</code>.</p></dd>
 
 
 <dt id="arg-facility-col">facility_col<a class="anchor" aria-label="anchor" href="#arg-facility-col"></a></dt>
@@ -211,6 +217,11 @@ only (<code>uncertainty_sources = "LOS only"</code>).</p></dd>
 
 <dt id="arg-conf-level">conf_level<a class="anchor" aria-label="anchor" href="#arg-conf-level"></a></dt>
 <dd><p>Numeric. Confidence level of the interval. Default 0.95.</p></dd>
+
+
+<dt id="arg-by-profile">by_profile<a class="anchor" aria-label="anchor" href="#arg-by-profile"></a></dt>
+<dd><p>Logical. Also return YLD per resistant profile. Default
+<code>FALSE</code>.</p></dd>
 
 </dl></div>
     <div class="section level2">

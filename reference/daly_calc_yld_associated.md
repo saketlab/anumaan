@@ -13,7 +13,7 @@ daly_calc_yld_associated(
   DW_sepsis = NULL,
   pathogen_col = "pathogen",
   plk_col = "P_Lk_prime",
-  incidence_col = "N_NF_L",
+  incidence_col = "N_NF_hL",
   facility_col = NULL,
   facility_name = NULL,
   facility_state_map = NULL,
@@ -24,7 +24,8 @@ daly_calc_yld_associated(
   losr_col = "LOSR_years",
   los_draws = NULL,
   profile_draws = NULL,
-  conf_level = 0.95
+  conf_level = 0.95,
+  by_profile = FALSE
 )
 ```
 
@@ -63,9 +64,13 @@ daly_calc_yld_associated(
 
 - incidence_col:
 
-  Character. I_L column in `P_Lk_prime_tbl`. Default `"N_NF_L"` (the
-  column already produced by
-  [`daly_calc_pathogen_fraction_nonfatal()`](https://saketlab.github.io/anumaan/reference/daly_calc_pathogen_fraction_nonfatal.md)).
+  Character. I_L column in `P_Lk_prime_tbl`. Default `"N_NF_hL"`: the
+  per-hospital denominator in the `facility_level` element of
+  [`daly_calc_pathogen_fraction_nonfatal()`](https://saketlab.github.io/anumaan/reference/daly_calc_pathogen_fraction_nonfatal.md).
+  For its pooled `P_Lk_prime` element use `"N_NF_L"`. To use the direct
+  count of non-fatal incident cases instead, join the `I_h_L` column of
+  [`daly_count_non_fatal_incident_cases()`](https://saketlab.github.io/anumaan/reference/daly_count_non_fatal_incident_cases.md)
+  onto `P_Lk_prime_tbl` (by hospital) and set `incidence_col = "I_h_L"`.
 
 - facility_col:
 
@@ -124,6 +129,10 @@ daly_calc_yld_associated(
 - conf_level:
 
   Numeric. Confidence level of the interval. Default 0.95.
+
+- by_profile:
+
+  Logical. Also return YLD per resistant profile. Default `FALSE`.
 
 ## Value
 
@@ -187,6 +196,17 @@ weight. Because this function already multiplies by profile-specific
 double-counting duration; a warning is emitted when `DW_sepsis` is not
 supplied directly. Prefer supplying a pure disability weight via the
 `DW_sepsis` scalar for this pathway.
+
+## Profile-level output
+
+With `by_profile = TRUE` the result is a list: `total` (the table
+described under Value) and `by_profile`, one row per row of
+`P_Lk_prime_tbl` x resistant profile, with `profile`, `dominant_class`,
+`R_prime` (profile probability), `LOSR_years` (and `LOSS_years` for the
+attributable version), `profile_term` (R' x LOSR, or R' x (LOSR -
+LOSS)), `I_L`, `DW_L` and the profile's YLD. Profile YLDs sum to the
+row's total. With `los_draws` (and `profile_draws`) each profile also
+gets percentile intervals from the same paired draws as the total.
 
 ## Hospital-specific profiles
 

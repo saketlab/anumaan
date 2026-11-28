@@ -37,7 +37,7 @@ in the YLD equations (see daly_calc_yld_associated())."><meta property="og:image
 
     <a class="navbar-brand me-2" href="../index.html">anumaan</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.0.9047</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.0.9048</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -145,7 +145,8 @@ counts are returned per hospital; <code>NULL</code> pools all records.</p></dd>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>Data frame with <code>facility_col</code> (when given),
-  <code>syndrome_col</code> and <code>N_NF_L</code> (distinct discharged admissions).
+  <code>syndrome_col</code> and <code>I_h_L</code> (distinct discharged admissions,
+  the non-fatal incident cases \(I_{h,L}\)).
   Hospital x syndrome combinations with no discharged admission are not
   listed.</p>
     </div>
@@ -171,10 +172,10 @@ carries more than one syndrome, because it is then counted under each.</p>
 <span class="r-in"><span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> 1 discharged admission(s) have no syndrome and are not counted under any syndrome.</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Non-fatal incident cases: 3 discharged admission(s) across 2 syndrome(s) and 2 hospital(s).</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   hospital syndrome N_NF_L</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1       H1      BSI      1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2       H1      UTI      1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3       H2      BSI      1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   hospital syndrome I_h_L</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1       H1      BSI     1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2       H1      UTI     1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3       H2      BSI     1</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

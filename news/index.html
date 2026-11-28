@@ -29,7 +29,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">anumaan</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.0.9047</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.0.9048</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -68,6 +68,13 @@
       <small>Source: <a href="https://github.com/saketlab/anumaan/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.1.0.9048" id="anumaan-0109048">anumaan 0.1.0.9048<a class="anchor" aria-label="anchor" href="#anumaan-0109048"></a></h2>
+<ul><li><p><code><a href="../reference/daly_calc_yld_associated.html">daly_calc_yld_associated()</a></code> and <code><a href="../reference/daly_calc_yld_attributable.html">daly_calc_yld_attributable()</a></code> gain <code>by_profile</code>. With <code>TRUE</code> they return <code>list(total, by_profile)</code>, where <code>by_profile</code> has one row per hospital x pathogen x resistant profile (profile, dominant class, R’, LOSR/LOSS, the profile’s YLD) that sums to the pathogen total, with percentile intervals from the same paired LOS and profile draws.</p></li>
+<li><p><code><a href="../reference/daly_calc_pathogen_fraction_nonfatal.html">daly_calc_pathogen_fraction_nonfatal()</a></code>‘s per-hospital output (<code>facility_level</code>) names its counts <code>N_NF_hLK</code> (numerator) and <code>N_NF_hL</code> (the hospital’s denominator); the pooled output keeps <code>N_NF_LK</code> / <code>N_NF_L</code>. The YLD functions’ <code>incidence_col</code> default is now <code>"N_NF_hL"</code>.</p></li>
+<li><p><code><a href="../reference/daly_calc_pathogen_fraction_nonfatal.html">daly_calc_pathogen_fraction_nonfatal()</a></code> gains <code>polymicrobial_weight</code>. The new default <code>"full"</code> counts a case fully for every pathogen it has, and the denominator is every discharged case of the syndrome (before pathogen, GLASS or blank-pathogen filtering), <code>N_NF_L</code> per hospital; fractions can sum to more than 1 and pathogen-specific burdens are not additive. <code>"split"</code> keeps the previous 1/m weighting. Blank pathogens are dropped, <code>polymicrobial_col</code> is only needed with <code>glass_ref</code>, matching ignores case, and a GLASS reference table with no <code>specimen_name</code> now keeps all its pathogens instead of removing every polymicrobial row.</p></li>
+<li><p><code><a href="../reference/daly_count_non_fatal_incident_cases.html">daly_count_non_fatal_incident_cases()</a></code> returns the count as <code>I_h_L</code> (previously <code>N_NF_L</code>), matching the I_h,L of the YLD equations. <code>N_NF_L</code> is still the name of the non-fatal denominator returned by <code><a href="../reference/daly_calc_pathogen_fraction_nonfatal.html">daly_calc_pathogen_fraction_nonfatal()</a></code>, and the YLD functions’ <code>incidence_col</code> default is unchanged; pass <code>incidence_col = "I_h_L"</code> after joining the direct count onto the P’_Lk table.</p></li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.1.0.9047" id="anumaan-0109047">anumaan 0.1.0.9047<a class="anchor" aria-label="anchor" href="#anumaan-0109047"></a></h2>
 <ul><li>

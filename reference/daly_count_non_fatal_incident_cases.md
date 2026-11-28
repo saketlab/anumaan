@@ -63,9 +63,10 @@ daly_count_non_fatal_incident_cases(
 
 ## Value
 
-Data frame with `facility_col` (when given), `syndrome_col` and `N_NF_L`
-(distinct discharged admissions). Hospital x syndrome combinations with
-no discharged admission are not listed.
+Data frame with `facility_col` (when given), `syndrome_col` and `I_h_L`
+(distinct discharged admissions, the non-fatal incident cases
+\\I\_{h,L}\\). Hospital x syndrome combinations with no discharged
+admission are not listed.
 
 ## Details
 
@@ -89,8 +90,8 @@ daly_count_non_fatal_incident_cases(adm, "syndrome", NULL, "readmission_id", "ou
 )
 #> 1 discharged admission(s) have no syndrome and are not counted under any syndrome.
 #> Non-fatal incident cases: 3 discharged admission(s) across 2 syndrome(s) and 2 hospital(s).
-#>   hospital syndrome N_NF_L
-#> 1       H1      BSI      1
-#> 2       H1      UTI      1
-#> 3       H2      BSI      1
+#>   hospital syndrome I_h_L
+#> 1       H1      BSI     1
+#> 2       H1      UTI     1
+#> 3       H2      BSI     1
 ```
