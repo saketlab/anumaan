@@ -57,7 +57,7 @@ test_that("facility counts, top pathogens, CFR and fatal pathogen fractions are 
   n <- suppressMessages(daly_count_non_fatal_incident_cases(fac, "syndrome", "BSI", "patient_id",
     "outcome", discharged_value = "Alive"
   ))
-  expect_equal(n$N_NF_L, 6L) # 10 cases, 4 deaths
+  expect_equal(n$I_h_L, 6L) # 10 cases, 4 deaths
 
   cfr <- suppressMessages(daly_calc_case_fatality(fac, "syndrome", "BSI", "specimen", "Blood",
     "poly", "patient_id", "organism", "outcome",
@@ -188,14 +188,14 @@ test_that("daly_count_non_fatal_incident_cases counts distinct discharged admiss
   # A1 (3 rows) counts once; A2 death, A7 LAMA excluded; A5/A6 have no syndrome
   expect_equal(out$hospital, c("H1", "H1", "H2"))
   expect_equal(tolower(out$syndrome), c("bsi", "uti", "bsi"))
-  expect_equal(out$N_NF_L, c(1L, 1L, 1L))
+  expect_equal(out$I_h_L, c(1L, 1L, 1L))
 
   bsi <- suppressMessages(daly_count_non_fatal_incident_cases(adm, "syndrome", "BSI", "readmission_id",
     "outcome", facility_col = "hospital", facility_name = "H1"
   ))
-  expect_equal(bsi$N_NF_L, 1L)
+  expect_equal(bsi$I_h_L, 1L)
   pooled <- suppressMessages(daly_count_non_fatal_incident_cases(adm, "syndrome", "bsi", "readmission_id", "outcome"))
-  expect_equal(pooled$N_NF_L, 2L) # A1 and A4, case-insensitive syndrome match
+  expect_equal(pooled$I_h_L, 2L) # A1 and A4, case-insensitive syndrome match
 
   two <- rbind(adm, data.frame(readmission_id = "A1", hospital = "H1", syndrome = "UTI", outcome = "Discharged"))
   expect_warning(
@@ -203,4 +203,46 @@ test_that("daly_count_non_fatal_incident_cases counts distinct discharged admiss
     "more than one syndrome"
   )
   expect_error(daly_count_non_fatal_incident_cases(adm, "syndrome", NULL, "readmission_id", "missing_col"), "Missing column")
+})
+
+test_that("daly_calc_pathogen_fraction_nonfatal counts polymicrobial cases fully or split", {
+  d <- data.frame(
+    adm = c("A1", "A2", "A2", "A2", "A3", "A4", "A5", "A6"),
+    hosp = c("H1", "H1", "H1", "H1", "H1", "H1", "H2", "H2"),
+    syndrome = "BSI",
+    poly = c(0, 1, 1, 1, 0, 0, 0, 0),
+    organism = c("Kleb", "Kleb", "Acin", "Ecoli", "Ecoli", "", "Kleb", "Ecoli"),
+    outcome = c("Discharged", "Discharged", "Discharged", "Discharged", "Discharged", "Discharged", "Discharged", "Death")
+  )
+  args <- list(d, "BSI", syndrome_col = "syndrome", patient_col = "adm", pathogen_col = "organism",
+               outcome_col = "outcome", facility_col = "hosp")
+  full <- suppressMessages(do.call(daly_calc_pathogen_fraction_nonfatal, c(args[-2], syndrome_name = "BSI")))
+  h1 <- full$facility_level[full$facility_level$hosp == "H1", ]
+  # H1: 4 discharged admissions (A4 has no organism but still counts in I_h_L)
+  expect_true(all(h1$N_NF_hL == 4))
+  expect_equal(setNames(h1$N_NF_hLK, h1$organism)[c("Kleb", "Acin", "Ecoli")], c(Kleb = 2, Acin = 1, Ecoli = 2))
+  expect_equal(sum(h1$P_Lk_prime), 5 / 4) # polymicrobial A2 counted under all three
+  # denominator equals the direct count of non-fatal incident cases
+  ihl <- suppressMessages(daly_count_non_fatal_incident_cases(d, "syndrome", "BSI", "adm", "outcome", facility_col = "hosp"))
+  expect_equal(unique(full$facility_level$N_NF_hL[full$facility_level$hosp == "H1"]), ihl$I_h_L[ihl$hosp == "H1"])
+  expect_false("I_h_L" %in% names(full$facility_level))
+  expect_equal(full$P_Lk_prime$N_NF_L[1], 5) # pooled: H1 4 + H2 1
+
+  split <- suppressMessages(do.call(daly_calc_pathogen_fraction_nonfatal,
+                                    c(args[-2], syndrome_name = "BSI", polymicrobial_weight = "split")))
+  s1 <- split$facility_level[split$facility_level$hosp == "H1", ]
+  expect_equal(setNames(s1$N_NF_hLK, s1$organism)[c("Kleb", "Acin", "Ecoli")], c(Kleb = 1 + 1 / 3, Acin = 1 / 3, Ecoli = 1 + 1 / 3))
+  expect_equal(sum(s1$P_Lk_prime), 1)
+
+  # pathogen_name does not shrink the "full" denominator
+  k <- suppressMessages(do.call(daly_calc_pathogen_fraction_nonfatal, c(args[-2], syndrome_name = "BSI", pathogen_name = "kleb")))
+  expect_equal(k$facility_level$P_Lk_prime[k$facility_level$hosp == "H1"], 2 / 4)
+
+  # GLASS list without a specimen keeps listed pathogens of polymicrobial rows
+  g <- suppressMessages(do.call(daly_calc_pathogen_fraction_nonfatal,
+    c(args[-2], syndrome_name = "BSI", polymicrobial_col = "poly",
+      glass_ref = list(data.frame(specimen = "Blood", pathogen = c("Kleb", "Ecoli"))))))
+  g1 <- g$facility_level[g$facility_level$hosp == "H1", ]
+  expect_false("Acin" %in% g1$organism)
+  expect_equal(setNames(g1$N_NF_hLK, g1$organism)[c("Kleb", "Ecoli")], c(Kleb = 2, Ecoli = 2))
 })

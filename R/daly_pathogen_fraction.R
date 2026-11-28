@@ -3,30 +3,73 @@
 
 #' Calculate non-fatal pathogen distribution (P'_\{Lk\})
 #'
-#' Computes the non-fatal pathogen distribution for an infectious syndrome
-#' (L): the fractional contribution of each pathogen (k) among patients who
-#' were discharged alive. Its \code{P_Lk_prime} element is the input expected
-#' by \code{daly_calc_incidence_from_cfr()} and \code{daly_calc_yld()}.
+#' Computes, for an infectious syndrome L, the share of non-fatal
+#' (discharged) cases associated with each pathogen k, per hospital and pooled:
 #'
-#' Weighting mirrors \code{daly_calc_pathogen_fraction_fatal()}: each patient
-#' contributes total weight 1, split equally across their valid pathogens, and
-#' GLASS filtering applies to polymicrobial patients only.
+#' \deqn{P'_{h,L,k} = \frac{N^{NF}_{h,L,k}}{N^{NF}_{h,L}}}
+#'
+#' (columns \code{N_NF_hLK} and \code{N_NF_hL} of \code{facility_level}).
+#'
+#' @section Cases with more than one pathogen (\code{polymicrobial_weight}):
+#' \describe{
+#'   \item{\code{"full"} (default)}{Each case counts fully for every pathogen
+#'     it has: \eqn{N^{NF}_{h,L,k}} is the number of distinct discharged cases
+#'     with pathogen k, and \eqn{N^{NF}_{h,L}} is the number of distinct
+#'     discharged cases with syndrome L in hospital h (counted before any
+#'     pathogen, GLASS or blank-pathogen filtering); it equals \code{I_h_L}
+#'     from \code{daly_count_non_fatal_incident_cases()} for the same data. This
+#'     matches pathogen-specific models in which a case with several pathogens
+#'     enters each pathogen's model. Fractions sum to more than 1 when cases
+#'     have several pathogens, so pathogen-specific burdens computed from them
+#'     overlap and must not be summed across pathogens.}
+#'   \item{\code{"split"}}{Each case has total weight 1, split equally across
+#'     its \eqn{m} pathogens (weight \eqn{1/m}); \eqn{N^{NF}_{h,L}} is the
+#'     number of cases retained after filtering. Fractions sum to 1, so
+#'     pathogen-specific burdens add up to the syndrome total.}
+#' }
+#'
+#' Use an admission identifier as \code{patient_col} (e.g.
+#' \code{"readmission_id"}) to count admissions, so the denominator matches
+#' \eqn{I_{h,L}}. Rows with a blank or missing pathogen are dropped from the
+#' numerator (reported in a message). The GLASS filter, when \code{glass_ref}
+#' is given, applies to rows flagged in \code{polymicrobial_col} only; with a
+#' reference table and no \code{specimen_name}, all pathogens in the table are
+#' valid. \code{pathogen_name} restricts the pathogens returned but, with
+#' \code{"full"}, not the denominator.
 #'
 #' @inheritParams daly_calc_pathogen_fraction_fatal
+#' @param patient_col Character. Case identifier column. Use an admission ID
+#'   to count admissions.
+#' @param polymicrobial_col Character or \code{NULL}. Column flagging
+#'   polymicrobial rows (1/0); needed only for the GLASS filter.
 #' @param discharged_value Character. Value of \code{outcome_col} indicating a
 #'   non-fatal (discharged) outcome. Default \code{"Discharged"}.
+#' @param polymicrobial_weight One of \code{"full"} (default) or
+#'   \code{"split"}. See "Cases with more than one pathogen".
 #'
-#' @return A list with \code{P_Lk_prime} (pooled distribution, with column
-#'   \code{P_Lk_prime}) and, when \code{facility_col} is supplied without
-#'   \code{facility_name}, \code{facility_level}.
+#' @return A list with \code{P_Lk_prime} (pooled over hospitals:
+#'   \code{pathogen_col}, \code{N_NF_LK}, \code{N_NF_L}, \code{P_Lk_prime})
+#'   and, when \code{facility_col} is supplied without \code{facility_name},
+#'   \code{facility_level}: one row per hospital x pathogen with
+#'   \code{N_NF_hLK} (numerator), \code{N_NF_hL} (the hospital's
+#'   denominator) and \code{P_Lk_prime}. Pooled fractions are sums of
+#'   numerators over sums of denominators.
 #'
 #' @export
 #' @examples
 #' fac <- data.frame(
-#'   patient_id = sprintf("P%02d", 1:6), syndrome = "BSI", poly = 0,
-#'   organism = c("E. coli", "E. coli", "E. coli", "K. pneumoniae", "K. pneumoniae", "S. aureus"),
-#'   outcome = c("Discharged", "Discharged", "Death", "Discharged", "Discharged", "Death")
+#'   patient_id = c("P01", "P02", "P03", "P04", "P04", "P05", "P06"),
+#'   syndrome = "BSI", poly = c(0, 0, 0, 1, 1, 0, 0),
+#'   organism = c(
+#'     "E. coli", "E. coli", "E. coli", "K. pneumoniae", "E. coli",
+#'     "K. pneumoniae", "S. aureus"
+#'   ),
+#'   outcome = c(
+#'     "Discharged", "Discharged", "Death", "Discharged", "Discharged",
+#'     "Discharged", "Death"
+#'   )
 #' )
+#' # P04 has two pathogens: counted fully for each
 #' daly_calc_pathogen_fraction_nonfatal(fac, "syndrome", "BSI",
 #'   polymicrobial_col = "poly", patient_col = "patient_id",
 #'   pathogen_col = "organism", outcome_col = "outcome"
@@ -36,7 +79,7 @@ daly_calc_pathogen_fraction_nonfatal <- function(data,
                                                  syndrome_name,
                                                  specimen_col = NULL,
                                                  specimen_name = NULL,
-                                                 polymicrobial_col,
+                                                 polymicrobial_col = NULL,
                                                  patient_col,
                                                  pathogen_col,
                                                  outcome_col,
@@ -44,15 +87,20 @@ daly_calc_pathogen_fraction_nonfatal <- function(data,
                                                  glass_ref = NULL,
                                                  facility_col = NULL,
                                                  facility_name = NULL,
-                                                 pathogen_name = NULL) {
+                                                 pathogen_name = NULL,
+                                                 polymicrobial_weight = c("full", "split")) {
+  polymicrobial_weight <- match.arg(polymicrobial_weight)
+
   # Input validation
   if (xor(is.null(specimen_col), is.null(specimen_name))) {
     stop("specimen_col and specimen_name must both be provided or both be NULL.")
   }
-
+  if (!is.null(glass_ref) && is.null(polymicrobial_col)) {
+    stop("polymicrobial_col must be provided when glass_ref is used.")
+  }
   required_cols <- c(
     syndrome_col, specimen_col, polymicrobial_col,
-    patient_col, pathogen_col, outcome_col
+    patient_col, pathogen_col, outcome_col, facility_col
   )
   missing_cols <- setdiff(required_cols, names(data))
   if (length(missing_cols) > 0) {
@@ -65,140 +113,118 @@ daly_calc_pathogen_fraction_nonfatal <- function(data,
     stop("facility_col must be provided when facility_name is specified.")
   }
 
-  # Step 1: Filter syndrome + specimen (optional) + non-fatal
-  df <- data %>%
-    dplyr::filter(
-      .name_key(.data[[syndrome_col]]) == .name_key(syndrome_name),
-      .data[[outcome_col]] == discharged_value
-    )
+  # Step 1: syndrome + non-fatal (+ specimen, + facility)
+  df <- data[.name_key(data[[syndrome_col]]) == .name_key(syndrome_name) &
+    .name_key(data[[outcome_col]]) == .name_key(discharged_value), , drop = FALSE]
   if (!is.null(specimen_col)) {
-    df <- df %>%
-      dplyr::filter(.data[[specimen_col]] == specimen_name)
+    df <- df[!is.na(df[[specimen_col]]) & df[[specimen_col]] == specimen_name, , drop = FALSE]
   }
   if (nrow(df) == 0) {
     stop("No non-fatal records remain after syndrome/specimen filtering.")
   }
-
-  # Step 2: Optional single-facility restriction
   if (!is.null(facility_name)) {
-    df <- df %>% dplyr::filter(.data[[facility_col]] == facility_name)
+    df <- df[!is.na(df[[facility_col]]) & df[[facility_col]] == facility_name, , drop = FALSE]
     if (nrow(df) == 0) {
       stop(sprintf("No records found for facility '%s'.", facility_name))
     }
   }
+  fac_grp <- if (!is.null(facility_col)) facility_col else character(0)
 
-  # Step 3: Optional pathogen filter
-  if (!is.null(pathogen_name)) {
-    df <- df %>% dplyr::filter(.name_key(.data[[pathogen_col]]) %in% .name_key(pathogen_name))
-    if (nrow(df) == 0) {
-      stop(sprintf(
-        "No records found for pathogen(s): %s",
-        paste(pathogen_name, collapse = ", ")
-      ))
-    }
-    message(sprintf(
-      "Pathogen filter applied: %s",
-      paste(pathogen_name, collapse = ", ")
-    ))
+  # Denominator for "full": every discharged case of the syndrome
+  N_L_all <- df %>%
+    dplyr::group_by(dplyr::across(dplyr::all_of(fac_grp))) %>%
+    dplyr::summarise(N_NF_L = dplyr::n_distinct(.data[[patient_col]]), .groups = "drop")
+
+  # Step 2: blank pathogens never count as a pathogen
+  blank <- is.na(df[[pathogen_col]]) | trimws(as.character(df[[pathogen_col]])) == ""
+  if (any(blank)) {
+    message(sprintf("Dropped %d row(s) with a blank or missing %s.", sum(blank), pathogen_col))
+    df <- df[!blank, , drop = FALSE]
   }
 
-  # Step 4: GLASS filter -- polymicrobial patients only
-  # Monomicrobial patients (polymicrobial_col == 0) are never filtered.
+  # Step 3: GLASS filter -- polymicrobial rows only
   if (!is.null(glass_ref)) {
-    if (is.data.frame(glass_ref)) {
-      valid_pathogens <- glass_ref %>%
-        dplyr::filter(.data[["specimen"]] == specimen_name) %>%
-        dplyr::pull(.data[["pathogen"]])
+    valid_pathogens <- if (is.data.frame(glass_ref)) {
+      if (!is.null(specimen_name)) {
+        glass_ref[["pathogen"]][glass_ref[["specimen"]] == specimen_name]
+      } else {
+        unique(glass_ref[["pathogen"]])
+      }
     } else {
-      valid_pathogens <- glass_ref
+      glass_ref
     }
-
-    df_mono <- df %>% dplyr::filter(.data[[polymicrobial_col]] == 0)
-    df_poly <- df %>%
-      dplyr::filter(.data[[polymicrobial_col]] == 1) %>%
-      dplyr::filter(.data[[pathogen_col]] %in% valid_pathogens)
-
-    n_removed <- sum(df[[polymicrobial_col]] == 1) - nrow(df_poly)
-    if (n_removed > 0) {
+    is_poly <- !is.na(df[[polymicrobial_col]]) & as.character(df[[polymicrobial_col]]) %in% c("1", "TRUE")
+    drop_glass <- is_poly & !(.name_key(df[[pathogen_col]]) %in% .name_key(valid_pathogens))
+    if (any(drop_glass)) {
       message(sprintf(
-        "GLASS filter: removed %d row(s) from polymicrobial patients (pathogen not on GLASS list for '%s').",
-        n_removed, specimen_name
+        "GLASS filter: removed %d row(s) from polymicrobial cases (pathogen not on the GLASS list%s).",
+        sum(drop_glass), if (!is.null(specimen_name)) sprintf(" for '%s'", specimen_name) else ""
       ))
     }
-    df <- dplyr::bind_rows(df_mono, df_poly)
-    if (nrow(df) == 0) {
-      stop("No records remain after GLASS reference filtering.")
-    }
+    df <- df[!drop_glass, , drop = FALSE]
   }
 
-  # Step 5: Deduplicate to one row per patient x pathogen
-  # The raw data has one row per antibiotic tested. Collapse to patient-pathogen
-  # level first so that each patient-pathogen pair contributes exactly once.
-  group_cols <- if (!is.null(facility_col)) c(facility_col, patient_col) else patient_col
+  # Step 4: optional pathogen restriction
+  if (!is.null(pathogen_name)) {
+    df <- df[.name_key(df[[pathogen_col]]) %in% .name_key(pathogen_name), , drop = FALSE]
+    if (nrow(df) == 0) {
+      stop(sprintf("No records found for pathogen(s): %s", paste(pathogen_name, collapse = ", ")))
+    }
+    message(sprintf("Pathogen filter applied: %s", paste(pathogen_name, collapse = ", ")))
+  }
+  if (nrow(df) == 0) stop("No records remain after pathogen filtering.")
 
+  # Step 5: one row per (facility x) case x pathogen
+  group_cols <- c(fac_grp, patient_col)
   patient_pathogen <- df %>%
     dplyr::distinct(dplyr::across(dplyr::all_of(c(group_cols, pathogen_col))))
 
-  # Step 5b: Fractional weight 1/m_r
-  # m_r = distinct valid pathogens for patient r (within facility if relevant).
-  patient_pathogen <- patient_pathogen %>%
-    dplyr::group_by(dplyr::across(dplyr::all_of(group_cols))) %>%
-    dplyr::mutate(
-      m_r    = dplyr::n_distinct(.data[[pathogen_col]]),
-      weight = 1 / m_r
-    ) %>%
-    dplyr::ungroup()
+  if (polymicrobial_weight == "full") {
+    patient_pathogen$weight <- 1
+    N_L <- N_L_all
+  } else {
+    patient_pathogen <- patient_pathogen %>%
+      dplyr::group_by(dplyr::across(dplyr::all_of(group_cols))) %>%
+      dplyr::mutate(weight = 1 / dplyr::n_distinct(.data[[pathogen_col]])) %>%
+      dplyr::ungroup()
+    N_L <- df %>%
+      dplyr::group_by(dplyr::across(dplyr::all_of(fac_grp))) %>%
+      dplyr::summarise(N_NF_L = dplyr::n_distinct(.data[[patient_col]]), .groups = "drop")
+  }
 
-  # Step 6: N^NF_LK = weighted sum per (facility, pathogen)
-  agg_cols <- if (!is.null(facility_col)) c(facility_col, pathogen_col) else pathogen_col
-
+  # Step 6: N^NF_LK per (facility x) pathogen
   N_LK <- patient_pathogen %>%
-    dplyr::group_by(dplyr::across(dplyr::all_of(agg_cols))) %>%
-    dplyr::summarise(N_NF_LK = sum(weight, na.rm = TRUE), .groups = "drop")
+    dplyr::group_by(dplyr::across(dplyr::all_of(c(fac_grp, pathogen_col)))) %>%
+    dplyr::summarise(N_NF_LK = sum(.data[["weight"]]), .groups = "drop")
 
-  # Step 7: N^NF_L = unique non-fatal patients per facility
-  fac_grp <- if (!is.null(facility_col)) facility_col else character(0)
-
-  N_L <- df %>%
-    dplyr::group_by(dplyr::across(dplyr::all_of(fac_grp))) %>%
-    dplyr::summarise(
-      N_NF_L = dplyr::n_distinct(.data[[patient_col]]),
-      .groups = "drop"
-    )
-
-  # Step 8: Compute P'_LK and return
+  # Step 7: P'_LK
   if (!is.null(facility_col)) {
     facility_level <- dplyr::left_join(N_LK, N_L, by = facility_col) %>%
-      dplyr::mutate(P_Lk_prime = N_NF_LK / N_NF_L)
-
-    # Pooled: sum numerators / sum denominators (not average of ratios)
+      dplyr::mutate(P_Lk_prime = .data[["N_NF_LK"]] / .data[["N_NF_L"]]) %>%
+      dplyr::rename(N_NF_hLK = "N_NF_LK", N_NF_hL = "N_NF_L")
     pooled <- N_LK %>%
       dplyr::group_by(.data[[pathogen_col]]) %>%
-      dplyr::summarise(N_NF_LK = sum(N_NF_LK), .groups = "drop") %>%
+      dplyr::summarise(N_NF_LK = sum(.data[["N_NF_LK"]]), .groups = "drop") %>%
       dplyr::mutate(
-        N_NF_L     = sum(N_L$N_NF_L),
-        P_Lk_prime = N_NF_LK / N_NF_L
-      )
-
-    message(sprintf(
-      "P'LK computed: %d pathogen(s) across %d facility/facilities; pooled P'LK also returned.",
-      dplyr::n_distinct(df[[pathogen_col]]),
-      dplyr::n_distinct(df[[facility_col]])
-    ))
-    return(list(P_Lk_prime = pooled, facility_level = facility_level))
-  } else {
-    N_total <- N_L$N_NF_L
-    result <- N_LK %>%
-      dplyr::mutate(
-        N_NF_L     = N_total,
-        P_Lk_prime = N_NF_LK / N_NF_L
+        N_NF_L = sum(N_L$N_NF_L),
+        P_Lk_prime = .data[["N_NF_LK"]] / .data[["N_NF_L"]]
       )
     message(sprintf(
-      "P'LK computed: %d pathogen(s), N^NF_L = %d patient(s).",
-      nrow(result), N_total
+      "P'LK computed (%s weighting): %d pathogen(s) across %d facility/facilities; pooled P'LK also returned.",
+      polymicrobial_weight, dplyr::n_distinct(N_LK[[pathogen_col]]), dplyr::n_distinct(N_LK[[facility_col]])
     ))
-    return(list(P_Lk_prime = result))
+    return(list(P_Lk_prime = as.data.frame(pooled), facility_level = as.data.frame(facility_level)))
   }
+  result <- N_LK %>%
+    dplyr::mutate(
+      N_NF_L = sum(N_L$N_NF_L),
+      P_Lk_prime = .data[["N_NF_LK"]] / .data[["N_NF_L"]]
+    )
+  message(sprintf(
+    "P'LK computed (%s weighting): %d pathogen(s), N^NF_L = %d case(s).",
+    polymicrobial_weight, nrow(result), sum(N_L$N_NF_L)
+  ))
+  list(P_Lk_prime = as.data.frame(result))
 }
 
 

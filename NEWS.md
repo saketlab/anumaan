@@ -1,3 +1,32 @@
+# anumaan 0.1.0.9048
+
+* `daly_calc_yld_associated()` and `daly_calc_yld_attributable()` gain
+  `by_profile`. With `TRUE` they return `list(total, by_profile)`, where
+  `by_profile` has one row per hospital x pathogen x resistant profile
+  (profile, dominant class, R', LOSR/LOSS, the profile's YLD) that sums to the
+  pathogen total, with percentile intervals from the same paired LOS and
+  profile draws.
+* `daly_calc_pathogen_fraction_nonfatal()`'s per-hospital output
+  (`facility_level`) names its counts `N_NF_hLK` (numerator) and `N_NF_hL`
+  (the hospital's denominator); the pooled output keeps `N_NF_LK` / `N_NF_L`.
+  The YLD functions' `incidence_col` default is now `"N_NF_hL"`.
+* `daly_calc_pathogen_fraction_nonfatal()` gains `polymicrobial_weight`.
+  The new default `"full"` counts a case fully for every pathogen it has, and
+  the denominator is every discharged case of the syndrome (before pathogen,
+  GLASS or blank-pathogen filtering), `N_NF_L` per hospital; fractions can
+  sum to more than 1 and pathogen-specific burdens are not additive.
+  `"split"` keeps the previous 1/m weighting. Blank pathogens are dropped,
+  `polymicrobial_col` is only needed with `glass_ref`, matching ignores case,
+  and a GLASS reference table with no `specimen_name` now keeps all its
+  pathogens instead of removing every polymicrobial row.
+
+* `daly_count_non_fatal_incident_cases()` returns the count as `I_h_L`
+  (previously `N_NF_L`), matching the I_h,L of the YLD equations.
+  `N_NF_L` is still the name of the non-fatal denominator returned by
+  `daly_calc_pathogen_fraction_nonfatal()`, and the YLD functions'
+  `incidence_col` default is unchanged; pass `incidence_col = "I_h_L"` after
+  joining the direct count onto the P'_Lk table.
+
 # anumaan 0.1.0.9047
 
 * `daly_count_incident_cases()` is renamed `daly_count_non_fatal_incident_cases()`

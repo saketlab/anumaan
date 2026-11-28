@@ -122,7 +122,7 @@ test_that("daly_calc_yld_associated() matches the direct equation I_L * P'_Lk * 
   P_Lk_prime_tbl <- data.frame(
     pathogen = "Test_Pathogen",
     P_Lk_prime = 0.4,
-    N_NF_L = 100,
+    N_NF_hL = 100,
     stringsAsFactors = FALSE
   )
 
@@ -138,13 +138,13 @@ test_that("daly_calc_yld_associated() matches the direct equation I_L * P'_Lk * 
   losr_sb <- 15 / 365
   losr_sa <- 20 / 365
   losr_ab <- 20 / 365
-  expected_profile_term <- round(0.20 * losr_sb + 0.20 * losr_sa + 0.10 * losr_ab, 6L)
+  expected_profile_term <- 0.20 * losr_sb + 0.20 * losr_sa + 0.10 * losr_ab
   expected_yld <- 100 * 0.4 * 0.15 * expected_profile_term
 
   expect_equal(out$I_L, 100)
   expect_equal(out$DW_L, 0.15)
-  expect_equal(out$profile_term, expected_profile_term)
-  expect_equal(out$YLD_associated, expected_yld, tolerance = 1e-8)
+  expect_equal(out$profile_term, expected_profile_term, tolerance = 1e-6) # LOSR/LOSS_years are stored to 6 dp
+  expect_equal(out$YLD_associated, expected_yld, tolerance = 1e-4)
 })
 
 test_that("daly_calc_yld_attributable() matches the direct equation I_L * P'_Lk * DW_L * sum(R' * (LOSR - LOSS))", {
@@ -153,7 +153,7 @@ test_that("daly_calc_yld_attributable() matches the direct equation I_L * P'_Lk 
   P_Lk_prime_tbl <- data.frame(
     pathogen = "Test_Pathogen",
     P_Lk_prime = 0.4,
-    N_NF_L = 100,
+    N_NF_hL = 100,
     stringsAsFactors = FALSE
   )
 
@@ -169,16 +169,15 @@ test_that("daly_calc_yld_attributable() matches the direct equation I_L * P'_Lk 
   losr_sb <- 15 / 365
   losr_sa <- 20 / 365
   losr_ab <- 20 / 365
-  expected_profile_term <- round(
+  expected_profile_term <- (
     0.20 * (losr_sb - loss_sb) +
       0.20 * (losr_sa - loss_sa) +
-      0.10 * (losr_ab - loss_ab),
-    6L
+      0.10 * (losr_ab - loss_ab)
   )
   expected_yld <- 100 * 0.4 * 0.15 * expected_profile_term
 
-  expect_equal(out$profile_term, expected_profile_term)
-  expect_equal(out$YLD_attributable, expected_yld, tolerance = 1e-8)
+  expect_equal(out$profile_term, expected_profile_term, tolerance = 1e-6) # LOSR/LOSS_years are stored to 6 dp
+  expect_equal(out$YLD_attributable, expected_yld, tolerance = 1e-4)
 
   # Attributable must be strictly less than associated (LOSS > 0 always
   # subtracts a positive amount from every resistant profile's term).
@@ -192,7 +191,7 @@ test_that("daly_calc_yld_associated()/attributable() do not require a pre-comput
   # any kind of "baseline YLD" or "fraction associated" intermediate object.
   profiles_with_los <- .synthetic_profiles_with_los()
   P_Lk_prime_tbl <- data.frame(
-    pathogen = "Test_Pathogen", P_Lk_prime = 0.4, N_NF_L = 100,
+    pathogen = "Test_Pathogen", P_Lk_prime = 0.4, N_NF_hL = 100,
     stringsAsFactors = FALSE
   )
   expect_no_error(
@@ -206,7 +205,7 @@ test_that("daly_calc_yld_associated()/attributable() do not require a pre-comput
 test_that("daly_calc_yld_associated() warns when DW_L is sourced from yld_ref instead of a scalar", {
   profiles_with_los <- .synthetic_profiles_with_los()
   P_Lk_prime_tbl <- data.frame(
-    pathogen = "Test_Pathogen", P_Lk_prime = 0.4, N_NF_L = 100,
+    pathogen = "Test_Pathogen", P_Lk_prime = 0.4, N_NF_hL = 100,
     stringsAsFactors = FALSE
   )
   yld_ref <- data.frame(
@@ -225,7 +224,7 @@ test_that("daly_calc_yld_associated() warns and returns NA for pathogens missing
   P_Lk_prime_tbl <- data.frame(
     pathogen = c("Test_Pathogen", "Unknown_Pathogen"),
     P_Lk_prime = c(0.4, 0.3),
-    N_NF_L = c(100, 50),
+    N_NF_hL = c(100, 50),
     stringsAsFactors = FALSE
   )
   expect_warning(
@@ -321,7 +320,7 @@ test_that("daly_assign_rr_to_profiles() breaks ties by class order and checks pr
 test_that("daly_calc_yld_attributable() matches each hospital to its own profiles and LOS", {
   fit <- .fake_los_fit()
   prof <- suppressMessages(daly_assign_rr_to_profiles(.fake_string_profiles(), fit, profile_class_order = c("A", "B")))
-  plk <- data.frame(pathogen = "K", center = c("H1", "H2"), P_Lk_prime = 0.5, N_NF_L = c(100, 200))
+  plk <- data.frame(pathogen = "K", center = c("H1", "H2"), P_Lk_prime = 0.5, N_NF_hL = c(100, 200))
   out <- suppressMessages(daly_calc_yld_attributable(prof, plk, DW_sepsis = 0.1, facility_col = "center"))
   # H1: 0.2*(24-20) + 0.3*(30-20) + 0.1*(30-20) = 4.8 days
   expect_equal(out$YLD_attributable[1], 100 * 0.5 * 0.1 * 4.8 / 365, tolerance = 1e-3)
@@ -336,7 +335,7 @@ test_that("daly_calc_yld_attributable() matches each hospital to its own profile
 test_that("daly_calc_yld_*() return draw-based intervals from LOS and profile draws", {
   fit <- .fake_los_fit()
   prof <- suppressMessages(daly_assign_rr_to_profiles(.fake_string_profiles(), fit, profile_class_order = c("A", "B")))
-  plk <- data.frame(pathogen = "K", center = c("H1", "H2"), P_Lk_prime = 0.5, N_NF_L = c(100, 200))
+  plk <- data.frame(pathogen = "K", center = c("H1", "H2"), P_Lk_prime = 0.5, N_NF_hL = c(100, 200))
   a <- suppressMessages(daly_calc_yld_associated(prof, plk, DW_sepsis = 0.1, facility_col = "center",
                                                  los_draws = fit$draws))
   expect_true(all(a$YLD_associated_lower < a$YLD_associated & a$YLD_associated < a$YLD_associated_upper))
@@ -379,4 +378,32 @@ test_that("daly_assign_rr_to_profiles() reads the class order from a burden tabl
   bad <- burden
   bad$classes[1] <- "A;B"
   expect_error(suppressMessages(daly_assign_rr_to_profiles(bad, fit)), "more than one class order")
+})
+
+test_that("daly_calc_yld_*(by_profile = TRUE) returns profile-level YLD that sums to the total", {
+  fit <- .fake_los_fit()
+  prof <- suppressMessages(daly_assign_rr_to_profiles(.fake_string_profiles(), fit, profile_class_order = c("A", "B")))
+  plk <- data.frame(pathogen = "K", center = c("H1", "H2"), P_Lk_prime = 0.5, N_NF_hL = c(100, 200))
+  sp <- .fake_string_profiles()
+  pdraws <- do.call(rbind, lapply(1:50, function(b) {
+    data.frame(pathogen = "K", hospital = sp$group, profile = sp$profile_delta, draw = b, probability = sp$R_mean)
+  }))
+  for (fn in list(daly_calc_yld_associated, daly_calc_yld_attributable)) {
+    res <- suppressMessages(fn(prof, plk, DW_sepsis = 0.1, facility_col = "center",
+                               los_draws = fit$draws, profile_draws = pdraws, by_profile = TRUE))
+    expect_named(res, c("total", "by_profile"))
+    tot <- res$total; bp <- res$by_profile
+    ycol <- grep("^YLD_(associated|attributable)$", names(tot), value = TRUE)
+    # 3 resistant profiles per hospital (SS excluded)
+    expect_equal(nrow(bp), 6L)
+    expect_false("SS" %in% bp$profile)
+    sums <- tapply(bp[[ycol]], bp$center, sum)
+    expect_equal(as.numeric(sums[tot$center]), tot[[ycol]], tolerance = 1e-4)
+    lo <- bp[[paste0(ycol, "_lower")]]; hi <- bp[[paste0(ycol, "_upper")]]
+    expect_true(all(!is.na(lo) & lo <= hi))
+    expect_true(all(bp$uncertainty_sources == "LOS + profile"))
+  }
+  # default stays a data frame
+  plain <- suppressMessages(daly_calc_yld_associated(prof, plk, DW_sepsis = 0.1, facility_col = "center"))
+  expect_s3_class(plain, "data.frame")
 })

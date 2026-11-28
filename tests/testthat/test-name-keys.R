@@ -56,7 +56,7 @@ test_that("syndrome and pathogen filters are case-agnostic", {
   n <- suppressMessages(daly_count_non_fatal_incident_cases(fac, "syndrome", "BLOODSTREAM INFECTIONS",
     "patient_id", "outcome", discharged_value = "alive"
   ))
-  expect_equal(n$N_NF_L, 1L)
+  expect_equal(n$I_h_L, 1L)
 
   cfr <- suppressMessages(daly_calc_case_fatality(fac, "syndrome", "bloodstream infections",
     "specimen", "Blood", "poly", "patient_id", "organism", "outcome",
