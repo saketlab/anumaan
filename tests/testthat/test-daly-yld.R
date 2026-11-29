@@ -407,3 +407,17 @@ test_that("daly_calc_yld_*(by_profile = TRUE) returns profile-level YLD that sum
   plain <- suppressMessages(daly_calc_yld_associated(prof, plk, DW_sepsis = 0.1, facility_col = "center"))
   expect_s3_class(plain, "data.frame")
 })
+
+test_that("daly_calc_yld_*(return_draws = TRUE) returns the draws behind the interval", {
+  fit <- .fake_los_fit()
+  prof <- suppressMessages(daly_assign_rr_to_profiles(.fake_string_profiles(), fit, profile_class_order = c("A", "B")))
+  plk <- data.frame(pathogen = "K", center = c("H1", "H2"), P_Lk_prime = 0.5, N_NF_hL = c(100, 200))
+  res <- suppressMessages(daly_calc_yld_associated(prof, plk, DW_sepsis = 0.1, facility_col = "center",
+                                                   los_draws = fit$draws, return_draws = TRUE))
+  expect_named(res, c("total", "draws"))
+  expect_equal(dim(res$draws), c(2L, 200L))
+  expect_equal(apply(res$draws, 1, stats::quantile, 0.025, names = FALSE), res$total$YLD_associated_lower)
+  bp <- suppressMessages(daly_calc_yld_attributable(prof, plk, DW_sepsis = 0.1, facility_col = "center",
+                                                    los_draws = fit$draws, by_profile = TRUE, return_draws = TRUE))
+  expect_named(bp, c("total", "by_profile", "draws"))
+})

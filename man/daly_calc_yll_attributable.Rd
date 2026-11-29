@@ -17,7 +17,8 @@ daly_calc_yll_attributable(
   mort_draws = NULL,
   profile_draws = NULL,
   conf_level = 0.95,
-  by_profile = FALSE
+  by_profile = FALSE,
+  return_draws = FALSE
 )
 }
 \arguments{
@@ -52,6 +53,11 @@ draws (see "Intervals").}
 \item{conf_level}{Numeric. Confidence level. Default 0.95.}
 
 \item{by_profile}{Logical. Also return YLL per resistant profile.}
+
+\item{return_draws}{Logical. Also return \code{draws}: a matrix of the YLL
+of every paired draw, one row per row of \code{total} and one column per
+draw (column b uses mortality draw b and profile draw b). Needs
+\code{mort_draws}. Used by \code{daly_calc_daly()}.}
 }
 \value{
 As \code{daly_calc_yll_associated()}, with \code{MortPAF} and
