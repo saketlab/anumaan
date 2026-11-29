@@ -2,117 +2,76 @@
 % Please edit documentation in R/daly_yll.R
 \name{daly_calc_yll_attributable}
 \alias{daly_calc_yll_attributable}
-\title{Compute YLL Attributable to AMR}
+\title{Compute YLL Attributable to Resistance}
 \usage{
 daly_calc_yll_attributable(
-  yll_patient_data,
-  paf_mort,
-  pathogen_col,
-  patient_col,
-  age_bin_col,
-  sex_col = ".sex_norm",
-  resistance_profile_col = NULL,
-  profile_col = "profile",
+  profiles_with_rr,
+  P_Lk_fatal_tbl,
+  pathogen_col = "pathogen",
+  plk_col = "P_Lk_fatal",
+  base_yll_col = "base_YLL_h_L",
   facility_col = NULL,
-  syndrome_col = NULL,
-  stratify_by = NULL
+  probability_col = "probability",
+  dominant_class_col = "dominant_class",
+  rr_col = "RR_death_profile",
+  mort_draws = NULL,
+  profile_draws = NULL,
+  conf_level = 0.95,
+  by_profile = FALSE
 )
 }
 \arguments{
-\item{yll_patient_data}{Data frame: the \code{patient_data} element
-from \code{daly_calc_yll_associated()}, with \code{life_expectancy},
-\code{death_weight}, and \code{yll_contribution} columns.}
+\item{profiles_with_rr}{Named list (one data frame per pathogen) from
+\code{daly_assign_mortality_rr_to_profiles()}.}
 
-\item{paf_mort}{Named list returned by
-\code{daly_calc_paf_mortality()}.}
+\item{P_Lk_fatal_tbl}{Data frame with one row per (hospital x) syndrome x
+pathogen holding \code{plk_col} and \code{base_yll_col}, e.g. the
+\code{facility_level} element of \code{daly_calc_pathogen_fraction_fatal()}
+joined with \code{base_YLL_h_L} from \code{daly_calc_base_yll()}.}
 
-\item{pathogen_col}{Character.  Pathogen column.}
+\item{pathogen_col}{Character. Pathogen column. Default \code{"pathogen"}.}
 
-\item{patient_col}{Character.  Patient identifier column.}
+\item{plk_col}{Character. Fatal pathogen fraction column. Default
+\code{"P_Lk_fatal"}.}
 
-\item{age_bin_col}{Character.  Age bin column.}
+\item{base_yll_col}{Character. Baseline YLL column. Default
+\code{"base_YLL_h_L"}.}
 
-\item{sex_col}{Character.  Normalised sex column.
-Default \code{".sex_norm"}.}
+\item{facility_col}{Character or \code{NULL}. Hospital column of
+\code{P_Lk_fatal_tbl}; needed for hospital-specific profiles.}
 
-\item{resistance_profile_col}{Character or \code{NULL}.  Column holding the
-resistance profile identifier per patient row.  When supplied, per-profile
-PAF is applied instead of a scalar PAF_k.  Default \code{NULL}.}
+\item{probability_col, dominant_class_col, rr_col}{Character. Profile
+probability, dominant class and RR columns of \code{profiles_with_rr}.}
 
-\item{profile_col}{Character.  Profile identifier column in the
-\code{paf_mort} per-profile data frames.  Default \code{"profile"}.}
+\item{mort_draws}{\code{NULL} or the mortality bootstrap draws (see
+"Intervals").}
 
-\item{facility_col}{Character or \code{NULL}.  Facility identifier
-column.  When supplied results include a \code{by_facility} breakdown.
-Default \code{NULL}.}
+\item{profile_draws}{\code{NULL} or a data frame of profile-probability
+draws (see "Intervals").}
 
-\item{syndrome_col}{Character or \code{NULL}.  Syndrome column.}
+\item{conf_level}{Numeric. Confidence level. Default 0.95.}
 
-\item{stratify_by}{Character vector or \code{NULL}.  Additional
-columns to aggregate results by.  Default \code{NULL}.}
+\item{by_profile}{Logical. Also return YLL per resistant profile.}
 }
 \value{
-A list:
-  \describe{
-    \item{total}{Scalar: total AMR-attributable YLL.}
-    \item{per_pathogen}{One row per pathogen: \code{pathogen_col},
-      \code{n_patients}, \code{YLL_associated_k}, \code{PAF_k_mort},
-      \code{YLL_attributable_k}.}
-    \item{by_age_sex}{YLL attributable stratified by age_bin x sex.}
-    \item{by_pathogen_age_sex}{YLL attributable by pathogen x age_bin x sex.}
-    \item{by_facility}{Per-facility breakdown (when \code{facility_col}
-      supplied).}
-    \item{by_syndrome}{Per-syndrome breakdown (when \code{syndrome_col}
-      supplied).}
-    \item{by_syndrome_pathogen}{Per-syndrome x pathogen (when
-      \code{syndrome_col} supplied).}
-    \item{stratified}{User-defined stratification (when \code{stratify_by}
-      supplied).}
-    \item{patient_data}{Patient-level data augmented with \code{PAF_kd}
-      and \code{YLL_attributable_contribution}.}
-  }
+As \code{daly_calc_yll_associated()}, with \code{MortPAF} and
+  \code{YLL_attributable}.
 }
 \description{
-Takes the per-patient YLL data produced by \code{daly_calc_yll_associated()}
-(which already contains \code{life_expectancy}, \code{death_weight}, and
-\code{yll_contribution}) and multiplies by the mortality PAF from
-\code{daly_calc_paf_mortality()} to produce AMR-attributable YLL.
+Years of life lost from deaths that would not have occurred had every
+infection been susceptible, per hospital h, syndrome L and pathogen k:
 }
 \details{
-\strong{Two PAF modes:}
-\describe{
-  \item{PAF_k scalar mode (default)}{When \code{resistance_profile_col} is
-    \code{NULL}, the overall mortality PAF per pathogen k (\code{PAF_k_mort})
-    from \code{paf_mort} is used as a scalar multiplier.}
-  \item{Per-profile mode}{When \code{resistance_profile_col} is supplied,
-    each patient row is matched to its resistance profile delta and the
-    profile-specific \code{PAF_mortality} is applied.  Patients whose
-    profile does not appear in \code{paf_mort} receive \code{NA} and a
-    warning is issued.}
-}
+\deqn{YLL^{attrib}_{h,L,k} = \text{base\_YLL}_{h,L} \times P_{h,L,k}
+  \times \text{MortPAF}_{h,k}, \qquad
+  \text{MortPAF}_{h,k} =
+  \frac{\sum_\delta R'_{h,k,\delta}\,(RR_{h,k,d^*(\delta)} - 1)}
+       {1 + \sum_\delta R'_{h,k,\delta}\,(RR_{h,k,d^*(\delta)} - 1)}}
 
-\deqn{\text{YLL}^{\text{attr}}_{i,k} =
-  \text{yll\_contribution}_{i,k} \times \text{PAF}_{k(,\delta)}}
+The denominator equals that of \code{daly_calc_yll_associated()}, so
+attributable YLL never exceed associated YLL when every RR is at least 1.
+Inputs, intervals and outputs are as in \code{daly_calc_yll_associated()}.
 }
-\examples{
-cohort <- data.frame(
-  patient_id    = sprintf("P\%02d", 1:6),
-  final_outcome = c("Death", "Death", "Discharged", "Death", "Discharged", "Death"),
-  organism_name = rep(c("Escherichia coli", "Klebsiella pneumoniae"), 3),
-  age_bin       = c("40-45", "60-65", "20-25", "0-1", "70-75", "85+"),
-  sex           = c("Male", "Female", "Male", "Female", "Male", "Female")
-)
-yll <- daly_calc_yll_associated(cohort,
-  outcome_col = "final_outcome", pathogen_col = "organism_name",
-  patient_col = "patient_id", age_bin_col = "age_bin", sex_col = "sex"
-)
-paf_mort <- list(
-  "Escherichia coli"      = list(PAF_k_mort = 0.20),
-  "Klebsiella pneumoniae" = list(PAF_k_mort = 0.35)
-)
-yll_attr <- daly_calc_yll_attributable(yll$patient_data, paf_mort,
-  pathogen_col = "organism_name", patient_col = "patient_id",
-  age_bin_col = "age_bin"
-)
-yll_attr$per_pathogen
+\seealso{
+\code{\link{daly_calc_paf_mortality}}
 }

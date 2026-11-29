@@ -2,31 +2,69 @@
 % Please edit documentation in R/daly_rr_and_los.R
 \name{daly_calc_resistance_prevalence_fatal}
 \alias{daly_calc_resistance_prevalence_fatal}
-\title{Calculate Fatal Resistance Prevalence (R_k)}
+\title{Calculate the Fraction of Deaths Associated with Resistance}
 \usage{
 daly_calc_resistance_prevalence_fatal(
   profiles_with_rr,
   probability_col = "probability",
-  rr_profile_col = "RR_LOS_profile"
+  rr_profile_col = "RR_death_profile",
+  profile_col = "profile",
+  hospital_col = "hospital"
 )
 }
 \arguments{
-\item{profiles_with_rr}{Named list returned by
-\code{daly_assign_rr_to_profiles()} or
-\code{daly_filter_profiles_to_rr_classes()}.}
+\item{profiles_with_rr}{Named list (one data frame per pathogen) from
+\code{daly_assign_mortality_rr_to_profiles()}.}
 
-\item{probability_col}{Character. Profile probability column.
+\item{probability_col}{Character. Profile probability (R') column.
 Default \code{"probability"}.}
 
-\item{rr_profile_col}{Character. Profile-level OR column.
-Default \code{"RR_LOS_profile"}.}
+\item{rr_profile_col}{Character. Profile-level RR column. Default
+\code{"RR_death_profile"}.}
+
+\item{profile_col}{Character. Profile label column. Default
+\code{"profile"}.}
+
+\item{hospital_col}{Character or \code{NULL}. Hospital column used to
+group profiles. Default \code{"hospital"}.}
 }
 \value{
-Named list (one entry per pathogen) each containing
-  \code{per_profile} data frame, \code{R_k}, and \code{E_OR_k}.
+Named list (one entry per pathogen) containing:
+  \itemize{
+    \item \code{per_profile}: the profiles with \code{resistant},
+      \code{numerator_R_kd} (\eqn{R' \times RR}), \code{denominator_assoc}
+      (the group's denominator) and \code{R_kd} (the profile's share of
+      deaths).
+    \item \code{by_hospital}: one row per hospital with
+      \code{sum_probability}, \code{resistant_share_infections}
+      (\eqn{\sum R'} over resistant profiles), \code{denominator_assoc}
+      and \code{fraction_assoc}.
+    \item \code{R_k} (= \code{fraction_assoc}) and
+      \code{denominator_assoc} for a single group; \code{NA} when there
+      are several hospitals (use \code{by_hospital}).
+  }
 }
 \description{
-Computes the profile-weighted expected proportion of deaths attributable to
-resistance (R_k) and the expected odds ratio of death (E[OR_death]) for
-each pathogen.
+For each pathogen k and hospital h, the share of deaths that had a
+resistant infection, from the profile shares among infections and the
+relative risk of death of each profile's dominant class:
+}
+\details{
+\deqn{\text{Fraction}^{assoc}_{h,k} =
+  \frac{\sum_{\delta} R'_{h,k,\delta}\, RR_{h,k,d^*(\delta)}}
+       {(1 - \sum_{\delta} R'_{h,k,\delta}) \times 1 +
+        \sum_{\delta} R'_{h,k,\delta}\, RR_{h,k,d^*(\delta)}}}
+
+where the sums run over the resistant profiles and
+\eqn{1 - \sum_\delta R'_{h,k,\delta}} is the share of the all-susceptible
+profile (RR = 1). The denominator is the expected number of deaths
+relative to all infections being susceptible; it equals the denominator of
+\code{daly_calc_paf_mortality()}. Each resistant profile's own share of
+deaths (\code{R_kd}) is also returned.
+
+Profiles are grouped by \code{hospital_col}; without that column (or when
+it is entirely missing) all rows of a pathogen form one group. A profile
+is resistant when its \code{dominant_class} is not
+\code{"all_susceptible"}; without a \code{dominant_class} column, when its
+profile string contains an \code{"R"}.
 }

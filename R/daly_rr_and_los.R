@@ -2140,439 +2140,6 @@ daly_derive_hai_cai_for_mortality <- function(
 }
 
 
-#' Fit mortality model and derive adjusted relative risk of death
-#'
-#' Fits a pathogen-class specific mixed-effects logistic regression model:
-#'
-#'   Death_i ~ Bernoulli(pi_i)
-#'   logit(pi_i) =
-#'     beta0 +
-#'     beta_kd * Resistant_id +
-#'     beta_age * Age_i +
-#'     beta_sex * Sex_i +
-#'     beta_hai * HAI_i +
-#'     beta_icu * ICU_i +
-#'     beta_comorb * Comorbidity_i +
-#'     beta_syn * Syndrome_i +
-#'     u_facility
-#'
-#' where u_facility is a random intercept when more than one facility is present.
-#'
-#' The function returns both:
-#'   - OR_death = exp(beta_kd)
-#'   - RR_death = mean(p_resistant_cf) / mean(p_susceptible_cf)
-#'
-#' RR_death is derived from model-based predicted probabilities under
-#' resistant and susceptible counterfactual scenarios, as required by
-#' the burden methodology.
-#'
-#' @param data Data frame.
-#' @param patient_id_col Character. Patient identifier column.
-#' @param facility_col Character or NULL. Facility / centre column. When
-#'   \code{NULL}, no hospital random effect is used and a single pooled RR is
-#'   returned using standard logistic regression (hospital column will be
-#'   \code{NA}). When provided, a separate logistic model is fit per hospital
-#'   and the result contains one row per pathogen-class-hospital combination
-#'   (hospital-specific RR).
-#' @param organism_col Character. Pathogen column.
-#' @param syndrome_col Character. Syndrome column.
-#' @param infection_type_col Character. Raw infection-type column.
-#' @param antibiotic_class_col Character. Antibiotic class column.
-#' @param antibiotic_name_col Character. Antibiotic name column.
-#' @param antibiotic_value_col Character. Antibiotic susceptibility column.
-#' @param unit_type_col Character or NULL. ICU / ward location column.
-#' @param date_admission_col Character. Admission date column.
-#' @param date_culture_col Character. First positive culture date column.
-#' @param final_outcome_col Character. Final outcome column.
-#' @param final_outcome_date_col Character. Final outcome date column.
-#' @param age_col Character. Age column.
-#' @param sex_col Character. Sex column.
-#' @param comorbidity_col Character or NULL. Comorbidity column.
-#' @param death_value Character. Value indicating death.
-#' @param syndrome_name Character or NULL. Restrict to one syndrome.
-#' @param organism_name Character vector or NULL. Restrict to these pathogens.
-#' @param hai_threshold_hours Numeric. HAI derivation threshold.
-#' @param icu_values Character vector. Values treated as ICU.
-#' @param phi_threshold Numeric. HAI / ICU collinearity warning threshold.
-#' @param min_n Integer. Minimum patients per fitted model.
-#' @param min_deaths Integer. Minimum deaths per fitted model.
-#'
-#' @return Data frame with hospital (NA when \code{facility_col} is
-#'   \code{NULL}), adjusted OR and adjusted RR of death.
-#' @export
-daly_fit_mortality_rr <- function(
-  data,
-  patient_id_col = "PatientInformation_id",
-  facility_col = "center_name",
-  organism_col = "organism_name",
-  syndrome_col = "syndrome",
-  infection_type_col = "type_of_infection",
-  antibiotic_class_col = "antibiotic_class",
-  antibiotic_name_col = "antibiotic_name",
-  antibiotic_value_col = "antibiotic_value",
-  unit_type_col = "unit_type",
-  date_admission_col = "date_of_admission",
-  date_culture_col = "date_of_first_positive_culture",
-  final_outcome_col = "final_outcome",
-  final_outcome_date_col = "final_outcome_date",
-  age_col = "Age",
-  sex_col = "Gender",
-  comorbidity_col = NULL,
-  death_value = "Death",
-  syndrome_name = NULL,
-  organism_name = NULL,
-  hai_threshold_hours = 48,
-  icu_values = c("ICU", "Intensive Care", "Critical Care", "PICU", "NICU"),
-  phi_threshold = 0.7,
-  min_n = 20L,
-  min_deaths = 10L
-) {
-  required_cols <- c(
-    patient_id_col, organism_col,
-    infection_type_col, antibiotic_class_col,
-    antibiotic_name_col, antibiotic_value_col,
-    date_admission_col, date_culture_col,
-    final_outcome_col, age_col, sex_col
-  )
-
-  if (!is.null(facility_col)) {
-    required_cols <- c(required_cols, facility_col)
-  }
-  if (!is.null(syndrome_name)) {
-    required_cols <- c(required_cols, syndrome_col)
-  }
-
-  missing_cols <- setdiff(required_cols, names(data))
-  if (length(missing_cols) > 0L) {
-    stop(sprintf(
-      "Missing required column(s): %s",
-      paste(missing_cols, collapse = ", ")
-    ))
-  }
-
-  # When facility_col is NULL, no hospital random intercept is used and a
-  # pooled (standard logistic) RR is returned. A dummy column is added
-  # internally so helper functions remain compatible.
-  use_facility <- !is.null(facility_col)
-  if (!use_facility) {
-    facility_col <- ".facility_pooled"
-    data[[facility_col]] <- "pooled"
-    message("No facility_col provided: hospital random effect will not be included. Returning pooled RR.")
-  }
-
-  # Step 1: derive HAI / CAI for mortality model
-  data <- daly_derive_hai_cai_for_mortality(
-    data = data,
-    infection_type_col = infection_type_col,
-    date_admission_col = date_admission_col,
-    date_culture_col = date_culture_col,
-    final_outcome_col = final_outcome_col,
-    final_outcome_date_col = final_outcome_date_col,
-    death_value = death_value,
-    hai_threshold_hours = hai_threshold_hours,
-    patient_id_col = patient_id_col
-  )
-
-  # Step 2: optional syndrome restriction
-  df <- data
-  if (!is.null(syndrome_name)) {
-    df <- df[.name_key(df[[syndrome_col]]) == .name_key(syndrome_name), , drop = FALSE]
-  }
-
-  if (nrow(df) == 0L) {
-    warning("No rows remain after syndrome filtering.")
-    return(data.frame())
-  }
-
-  # Step 3: ICU indicator
-  icu_tbl <- .derive_icu_binary(
-    data = df,
-    patient_id_col = patient_id_col,
-    unit_type_col = unit_type_col,
-    icu_values = icu_values
-  )
-
-  # Step 4: patient-level covariates
-  # one row per patient
-  patient_covars <- df |>
-    dplyr::group_by(.data[[patient_id_col]]) |>
-    dplyr::slice(1L) |>
-    dplyr::ungroup() |>
-    dplyr::transmute(
-      !!patient_id_col := .data[[patient_id_col]],
-      !!facility_col := .data[[facility_col]],
-      death = as.integer(
-        stringr::str_to_upper(stringr::str_trim(as.character(.data[[final_outcome_col]]))) %in%
-          stringr::str_to_upper(death_value)
-      ),
-      HAI = as.integer(.data[["infection_type_derived"]] == "HAI"),
-      Age_model = suppressWarnings(as.numeric(.data[[age_col]])),
-      Sex_model = as.factor(.data[[sex_col]])
-    )
-
-  if (syndrome_col %in% names(df)) {
-    syndrome_tbl <- df |>
-      dplyr::group_by(.data[[patient_id_col]]) |>
-      dplyr::slice(1L) |>
-      dplyr::ungroup() |>
-      dplyr::transmute(
-        !!patient_id_col := .data[[patient_id_col]],
-        Syndrome_model = as.factor(.data[[syndrome_col]])
-      )
-    patient_covars <- dplyr::left_join(patient_covars, syndrome_tbl, by = patient_id_col)
-  } else {
-    patient_covars$Syndrome_model <- factor(NA_character_)
-  }
-
-  patient_covars <- dplyr::left_join(patient_covars, icu_tbl, by = patient_id_col)
-
-  # Step 5: comorbidity encoding
-  if (!is.null(comorbidity_col) && comorbidity_col %in% names(df)) {
-    comorb_df <- df |>
-      dplyr::group_by(.data[[patient_id_col]]) |>
-      dplyr::slice(1L) |>
-      dplyr::ungroup() |>
-      dplyr::select(dplyr::all_of(c(patient_id_col, comorbidity_col)))
-
-    comorb_df <- .encode_comorbidity_mortality(
-      data = comorb_df,
-      comorbidity_col = comorbidity_col,
-      patient_id_col = patient_id_col
-    )
-
-    patient_covars <- dplyr::left_join(
-      patient_covars,
-      comorb_df |>
-        dplyr::select(.data[[patient_id_col]], comorbidity_encoded),
-      by = patient_id_col
-    )
-  } else {
-    patient_covars$comorbidity_encoded <- NA_real_
-  }
-
-  # Step 6: complete patient-level covariates. Class resistance is built per
-  # pathogen inside the loop below from that pathogen's own results, so a
-  # patient with several pathogens enters every pathogen's models and one
-  # pathogen's results never set another pathogen's resistance.
-  patient_covars <- patient_covars |>
-    dplyr::filter(!is.na(death), !is.na(HAI), !is.na(Age_model), !is.na(Sex_model))
-
-  if (nrow(patient_covars) == 0L) {
-    warning("No complete patient-level rows available for mortality modelling.")
-    return(data.frame())
-  }
-
-  org_present <- unique(as.character(df[[organism_col]]))
-  org_present <- org_present[!is.na(org_present) & trimws(org_present) != ""]
-  pathogens <- if (!is.null(organism_name)) {
-    organism_name
-  } else {
-    sort(org_present)
-  }
-
-  out <- list()
-
-  # helper: derive standardized RR from counterfactual predictions
-  .compute_counterfactual_rr <- function(model, data_cf, resistance_var) {
-    d1 <- data_cf
-    d0 <- data_cf
-
-    d1[[resistance_var]] <- 1L
-    d0[[resistance_var]] <- 0L
-
-    p1 <- stats::predict(model, newdata = d1, type = "response", allow.new.levels = TRUE)
-    p0 <- stats::predict(model, newdata = d0, type = "response", allow.new.levels = TRUE)
-
-    mean_p1 <- mean(p1, na.rm = TRUE)
-    mean_p0 <- mean(p0, na.rm = TRUE)
-
-    rr <- if (is.finite(mean_p0) && mean_p0 > 0) mean_p1 / mean_p0 else NA_real_
-
-    list(
-      rr = rr,
-      mean_p_resistant = mean_p1,
-      mean_p_susceptible = mean_p0
-    )
-  }
-
-  for (path in pathogens) {
-    # Step 7: class-level resistance from this pathogen's results only
-    df_path <- df[.name_key(df[[organism_col]]) == .name_key(path), , drop = FALSE]
-    if (nrow(df_path) == 0L) {
-      next
-    }
-    resistance_wide <- .build_class_resistance_wide(
-      data = df_path,
-      patient_id_col = patient_id_col,
-      antibiotic_class_col = antibiotic_class_col,
-      antibiotic_name_col = antibiotic_name_col,
-      antibiotic_value_col = antibiotic_value_col,
-      untested_fill = NA_integer_
-    )
-    class_name_map <- attr(resistance_wide, "class_name_map")
-    class_safe_cols <- setdiff(names(resistance_wide), patient_id_col)
-
-    path_df <- patient_covars |>
-      dplyr::inner_join(resistance_wide, by = patient_id_col)
-
-    if (nrow(path_df) == 0L) {
-      next
-    }
-
-    # collinearity check on pathogen-specific cohort
-    if ("ICU" %in% names(path_df)) {
-      invisible(.check_hai_icu_collinearity(
-        df = path_df,
-        hai_col = "HAI",
-        icu_col = "ICU",
-        phi_threshold = phi_threshold
-      ))
-    }
-
-    for (cls in class_safe_cols) {
-      orig_class <- class_name_map[[cls]]
-
-      sub <- path_df |>
-        dplyr::filter(!is.na(.data[[cls]]))
-
-      if (nrow(sub) == 0L) {
-        next
-      }
-
-      # When facility_col is provided, fit a hospital-specific logistic model
-      # per hospital (no random intercept needed within a single hospital).
-      # When facility_col is NULL (pooled), fit one standard logistic model.
-      hospitals <- if (use_facility) {
-        sort(unique(sub[[facility_col]]))
-      } else {
-        NA_character_
-      }
-
-      for (hosp in hospitals) {
-        hosp_sub <- if (use_facility) {
-          sub[sub[[facility_col]] == hosp, ]
-        } else {
-          sub
-        }
-
-        if (nrow(hosp_sub) < min_n) {
-          next
-        }
-
-        n_deaths <- sum(hosp_sub$death == 1L, na.rm = TRUE)
-        n_survivors <- sum(hosp_sub$death == 0L, na.rm = TRUE)
-        n_resistant <- sum(hosp_sub[[cls]] == 1L, na.rm = TRUE)
-        n_susceptible <- sum(hosp_sub[[cls]] == 0L, na.rm = TRUE)
-
-        if (n_deaths < min_deaths || n_survivors < min_deaths) {
-          next
-        }
-
-        if (n_resistant == 0L || n_susceptible == 0L) {
-          next
-        }
-
-        fixed_terms <- c(sprintf("`%s`", cls), "Age_model", "Sex_model", "HAI")
-
-        if ("ICU" %in% names(hosp_sub) &&
-          length(unique(stats::na.omit(as.character(hosp_sub$ICU)))) > 1L) {
-          fixed_terms <- c(fixed_terms, "ICU")
-        }
-
-        if ("comorbidity_encoded" %in% names(hosp_sub) &&
-          length(unique(stats::na.omit(as.character(hosp_sub$comorbidity_encoded)))) > 1L) {
-          fixed_terms <- c(fixed_terms, "comorbidity_encoded")
-        }
-
-        if ("Syndrome_model" %in% names(hosp_sub) &&
-          length(unique(stats::na.omit(as.character(hosp_sub$Syndrome_model)))) > 1L &&
-          is.null(syndrome_name)) {
-          fixed_terms <- c(fixed_terms, "Syndrome_model")
-        }
-
-        # No random intercept: when use_facility is TRUE the model is already
-        # restricted to one hospital; when use_facility is FALSE there is no
-        # facility information to include as a random effect.
-        fmla <- stats::as.formula(
-          paste("death ~", paste(fixed_terms, collapse = " + "))
-        )
-
-        fit <- tryCatch(
-          suppressWarnings(
-            stats::glm(
-              formula = fmla,
-              data = hosp_sub,
-              family = stats::binomial(link = "logit")
-            )
-          ),
-          error = function(e) NULL
-        )
-
-        if (is.null(fit)) {
-          next
-        }
-
-        coefs <- stats::coef(fit)
-        vcov_mat <- as.matrix(stats::vcov(fit))
-
-        cls_pattern <- paste0("^`?", gsub(".", "\\\\.", cls, fixed = TRUE), "`?$")
-        coef_name <- grep(cls_pattern, names(coefs), value = TRUE)
-
-        if (length(coef_name) == 0L) {
-          next
-        }
-
-        beta <- coefs[[coef_name[1L]]]
-        se <- sqrt(vcov_mat[coef_name[1L], coef_name[1L]])
-
-        or_death <- exp(beta)
-        or_lower <- exp(beta - 1.96 * se)
-        or_upper <- exp(beta + 1.96 * se)
-
-        rr_obj <- .compute_counterfactual_rr(
-          model = fit,
-          data_cf = hosp_sub,
-          resistance_var = cls
-        )
-
-        out[[length(out) + 1L]] <- data.frame(
-          pathogen = path,
-          antibiotic_class = orig_class,
-          hospital = if (use_facility) hosp else NA_character_,
-          beta_logit = unname(beta),
-          OR_death = unname(or_death),
-          OR_CI_lower = unname(or_lower),
-          OR_CI_upper = unname(or_upper),
-          RR_death = unname(rr_obj$rr),
-          mean_p_resistant_cf = unname(rr_obj$mean_p_resistant),
-          mean_p_susceptible_cf = unname(rr_obj$mean_p_susceptible),
-          n_patients = nrow(hosp_sub),
-          n_deaths = n_deaths,
-          n_resistant = n_resistant,
-          n_susceptible = n_susceptible,
-          model_type = "logistic",
-          syndrome_scope = if (!is.null(syndrome_name)) syndrome_name else "all",
-          stringsAsFactors = FALSE
-        )
-      }
-    }
-  }
-
-  if (length(out) == 0L) {
-    warning("No mortality models could be fitted.")
-    return(data.frame())
-  }
-
-  result <- dplyr::bind_rows(out)
-
-  message(sprintf(
-    "Mortality models fitted: %d pathogen-class estimates returned.",
-    nrow(result)
-  ))
-
-  result
-}
-
 # Length-of-stay distribution fitting and comparison
 
 #' Safely Fit a Distribution
@@ -3245,6 +2812,36 @@ daly_assign_rr_to_profiles <- function(
   gsub("^_+|_+$", "", gsub("[^a-z0-9]+", "_", tolower(trimws(as.character(x)))))
 }
 
+# Class of each profile letter for one pathogen: from the `classes_col` column
+# (one ";"-separated value per pathogen) or `class_order` (a vector, or a
+# named list per pathogen), which wins with a warning when they differ.
+.profile_class_order <- function(df, path, class_order, classes_col = NULL) {
+  from_col <- NULL
+  if (!is.null(classes_col)) {
+    vals <- unique(trimws(as.character(df[[classes_col]])))
+    vals <- vals[!is.na(vals) & vals != ""]
+    if (length(vals) > 1L) {
+      stop(sprintf("'%s' has more than one class order for pathogen '%s'.", classes_col, path))
+    }
+    if (length(vals) == 1L) from_col <- trimws(strsplit(vals, ";", fixed = TRUE)[[1]])
+  }
+  order_p <- class_order
+  if (is.list(class_order)) {
+    hit <- which(.name_key(names(class_order)) == .name_key(path))
+    order_p <- if (length(hit)) class_order[[hit[1L]]] else NULL
+  }
+  if (is.null(order_p)) {
+    if (is.null(from_col)) stop(sprintf("No class order for pathogen '%s'.", path))
+    order_p <- from_col
+  } else if (!is.null(from_col) && !identical(.class_key(order_p), .class_key(from_col))) {
+    warning(sprintf(
+      "'%s': profile_class_order (%s) differs from the '%s' column (%s); profile_class_order is used.",
+      path, paste(order_p, collapse = ";"), classes_col, paste(from_col, collapse = ";")
+    ), call. = FALSE)
+  }
+  order_p
+}
+
 # Max-rule assignment for profiles given as R/S strings (e.g. "RRSR"), one row
 # per (hospital x) pathogen x profile. Returns a named list per pathogen.
 .assign_rr_string_profiles <- function(prof, rr_table, los_hosp, pathogen_col,
@@ -3294,29 +2891,7 @@ daly_assign_rr_to_profiles <- function(
   n_ties <- 0L; n_net <- 0L
   for (path in unique(as.character(prof[[pathogen_col]]))) {
     df <- prof[as.character(prof[[pathogen_col]]) == path, , drop = FALSE]
-    from_col <- NULL
-    if (has_classes) {
-      vals <- unique(trimws(as.character(df[[classes_col]])))
-      vals <- vals[!is.na(vals) & vals != ""]
-      if (length(vals) > 1L) {
-        stop(sprintf("'%s' has more than one class order for pathogen '%s'.", classes_col, path))
-      }
-      if (length(vals) == 1L) from_col <- trimws(strsplit(vals, ";", fixed = TRUE)[[1]])
-    }
-    order_p <- class_order
-    if (is.list(class_order)) {
-      hit <- which(.name_key(names(class_order)) == .name_key(path))
-      order_p <- if (length(hit)) class_order[[hit[1L]]] else NULL
-    }
-    if (is.null(order_p)) {
-      if (is.null(from_col)) stop(sprintf("No class order for pathogen '%s'.", path))
-      order_p <- from_col
-    } else if (!is.null(from_col) && !identical(.class_key(order_p), .class_key(from_col))) {
-      warning(sprintf(
-        "'%s': profile_class_order (%s) differs from the '%s' column (%s); profile_class_order is used.",
-        path, paste(order_p, collapse = ";"), classes_col, paste(from_col, collapse = ";")
-      ), call. = FALSE)
-    }
+    order_p <- .profile_class_order(df, path, class_order, if (has_classes) classes_col else NULL)
     n <- nrow(df)
     rr_p <- rep(NA_real_, n); dom <- character(n)
     ci_lo <- ci_hi <- rep(NA_real_, n)
@@ -3498,45 +3073,71 @@ daly_filter_profiles_to_rr_classes <- function(
   return(out)
 }
 
-#' Calculate Fatal Resistance Prevalence (R_k)
+#' Calculate the Fraction of Deaths Associated with Resistance
 #'
-#' Computes the profile-weighted expected proportion of deaths attributable to
-#' resistance (R_k) and the expected odds ratio of death (E[OR_death]) for
-#' each pathogen.
+#' For each pathogen k and hospital h, the share of deaths that had a
+#' resistant infection, from the profile shares among infections and the
+#' relative risk of death of each profile's dominant class:
 #'
-#' @param profiles_with_rr Named list returned by
-#'   \code{daly_assign_rr_to_profiles()} or
-#'   \code{daly_filter_profiles_to_rr_classes()}.
-#' @param probability_col Character. Profile probability column.
+#' \deqn{\text{Fraction}^{assoc}_{h,k} =
+#'   \frac{\sum_{\delta} R'_{h,k,\delta}\, RR_{h,k,d^*(\delta)}}
+#'        {(1 - \sum_{\delta} R'_{h,k,\delta}) \times 1 +
+#'         \sum_{\delta} R'_{h,k,\delta}\, RR_{h,k,d^*(\delta)}}}
+#'
+#' where the sums run over the resistant profiles and
+#' \eqn{1 - \sum_\delta R'_{h,k,\delta}} is the share of the all-susceptible
+#' profile (RR = 1). The denominator is the expected number of deaths
+#' relative to all infections being susceptible; it equals the denominator of
+#' \code{daly_calc_paf_mortality()}. Each resistant profile's own share of
+#' deaths (\code{R_kd}) is also returned.
+#'
+#' Profiles are grouped by \code{hospital_col}; without that column (or when
+#' it is entirely missing) all rows of a pathogen form one group. A profile
+#' is resistant when its \code{dominant_class} is not
+#' \code{"all_susceptible"}; without a \code{dominant_class} column, when its
+#' profile string contains an \code{"R"}.
+#'
+#' @param profiles_with_rr Named list (one data frame per pathogen) from
+#'   \code{daly_assign_mortality_rr_to_profiles()}.
+#' @param probability_col Character. Profile probability (R') column.
 #'   Default \code{"probability"}.
-#' @param rr_profile_col Character. Profile-level OR column.
-#'   Default \code{"RR_LOS_profile"}.
+#' @param rr_profile_col Character. Profile-level RR column. Default
+#'   \code{"RR_death_profile"}.
+#' @param profile_col Character. Profile label column. Default
+#'   \code{"profile"}.
+#' @param hospital_col Character or \code{NULL}. Hospital column used to
+#'   group profiles. Default \code{"hospital"}.
 #'
-#' @return Named list (one entry per pathogen) each containing
-#'   \code{per_profile} data frame, \code{R_k}, and \code{E_OR_k}.
+#' @return Named list (one entry per pathogen) containing:
+#'   \itemize{
+#'     \item \code{per_profile}: the profiles with \code{resistant},
+#'       \code{numerator_R_kd} (\eqn{R' \times RR}), \code{denominator_assoc}
+#'       (the group's denominator) and \code{R_kd} (the profile's share of
+#'       deaths).
+#'     \item \code{by_hospital}: one row per hospital with
+#'       \code{sum_probability}, \code{resistant_share_infections}
+#'       (\eqn{\sum R'} over resistant profiles), \code{denominator_assoc}
+#'       and \code{fraction_assoc}.
+#'     \item \code{R_k} (= \code{fraction_assoc}) and
+#'       \code{denominator_assoc} for a single group; \code{NA} when there
+#'       are several hospitals (use \code{by_hospital}).
+#'   }
 #' @export
 daly_calc_resistance_prevalence_fatal <- function(
   profiles_with_rr,
   probability_col = "probability",
-  rr_profile_col = "RR_LOS_profile"
+  rr_profile_col = "RR_death_profile",
+  profile_col = "profile",
+  hospital_col = "hospital"
 ) {
-  if (!is.list(profiles_with_rr)) {
-    stop("profiles_with_rr must be the list returned by daly_assign_rr_to_profiles().")
+  if (!is.list(profiles_with_rr) || is.data.frame(profiles_with_rr)) {
+    stop("profiles_with_rr must be the named list returned by daly_assign_mortality_rr_to_profiles().")
   }
-
-  # Columns that are metadata / computed -- NOT class indicator columns
-  non_class_cols <- c(
-    "profile", probability_col, rr_profile_col,
-    "dominant_class", "CI_lower_profile", "CI_upper_profile",
-    "numerator", "PAF_LOS", "denominator",
-    "numerator_assoc", "fraction_assoc",
-    "numerator_R_kd", "R_kd"
-  )
 
   out <- list()
 
   for (path in names(profiles_with_rr)) {
-    df <- profiles_with_rr[[path]]
+    df <- as.data.frame(profiles_with_rr[[path]])
 
     for (col in c(probability_col, rr_profile_col)) {
       if (!col %in% names(df)) {
@@ -3547,49 +3148,84 @@ daly_calc_resistance_prevalence_fatal <- function(
       }
     }
 
-    p <- df[[probability_col]] # R'_K_delta  (sums to 1)
-    or <- df[[rr_profile_col]] # OR_death_K_delta (1.0 for all-susceptible)
-
-    # E[OR_k] = sum_delta  R'_K_delta * OR_K_delta
-    E_OR_k <- sum(p * or, na.rm = TRUE)
-
-    if (!is.finite(E_OR_k) || E_OR_k <= 0) {
-      warning(sprintf(
-        "'%s': E[OR_death] = %.6g (must be > 0) -- all mortality ORs may be <= 1 or NA; skipping.",
-        path, E_OR_k
-      ))
-      next
-    }
-
-    numerator_R_kd <- p * or
-    R_kd_vec <- numerator_R_kd / E_OR_k
-
-    df$numerator_R_kd <- round(numerator_R_kd, 6L)
-    df$R_kd <- round(R_kd_vec, 6L)
-
-    # Resistant profiles: at least one binary class indicator column == 1.
-    # The all-susceptible profile has every class column = 0 and OR = 1.
-    class_cols <- setdiff(names(df), non_class_cols)
-    if (length(class_cols) > 0L) {
-      is_resistant <- rowSums(
-        df[, class_cols, drop = FALSE] == 1L,
-        na.rm = TRUE
-      ) > 0L
+    # resistant profiles: dominant class other than all-susceptible, or an
+    # "R" in the profile string
+    resistant <- if ("dominant_class" %in% names(df)) {
+      !is.na(df$dominant_class) & df$dominant_class != "all_susceptible"
+    } else if (profile_col %in% names(df)) {
+      grepl("R", toupper(as.character(df[[profile_col]])), fixed = TRUE)
     } else {
-      is_resistant <- or > 1.0
+      stop(sprintf(
+        "'%s': no 'dominant_class' or '%s' column to tell resistant profiles.",
+        path, profile_col
+      ))
     }
 
-    R_k <- sum(R_kd_vec[is_resistant], na.rm = TRUE)
+    grp <- if (!is.null(hospital_col) && hospital_col %in% names(df) &&
+      !all(is.na(df[[hospital_col]]))) {
+      as.character(df[[hospital_col]])
+    } else {
+      rep(NA_character_, nrow(df))
+    }
+    gkey <- ifelse(is.na(grp), "\r", grp)
+
+    p <- as.numeric(df[[probability_col]]) # R'_h,k,delta (sums to 1 per hospital)
+    rr <- as.numeric(df[[rr_profile_col]]) # RR of the dominant class
+    num <- ifelse(resistant, p * rr, 0) # R' x RR, resistant profiles only
+    psum_g <- tapply(p, gkey, sum, na.rm = TRUE)
+    res_g <- tapply(ifelse(resistant, p, 0), gkey, sum, na.rm = TRUE)
+    num_g <- tapply(num, gkey, sum, na.rm = TRUE)
+    # (1 - sum R') x 1 + sum R' x RR
+    den_g <- (1 - res_g) * 1 + num_g
+
+    bad_sum <- names(psum_g)[abs(psum_g - 1) > 1e-6]
+    if (length(bad_sum)) {
+      warning(sprintf(
+        "'%s': profile probabilities do not sum to 1 for %d hospital(s) (%s); used as given.",
+        path, length(bad_sum), paste(ifelse(bad_sum == "\r", "all rows", bad_sum), collapse = ", ")
+      ), call. = FALSE)
+    }
+    bad_den <- names(den_g)[!is.finite(den_g) | den_g <= 0]
+    if (length(bad_den)) {
+      warning(sprintf(
+        "'%s': associated-fraction denominator <= 0 or missing for %d hospital(s); those fractions are NA.",
+        path, length(bad_den)
+      ), call. = FALSE)
+      den_g[bad_den] <- NA_real_
+      if (length(bad_den) == length(den_g)) next
+    }
+
+    den <- unname(den_g[gkey])
+    df$resistant <- resistant
+    df$numerator_R_kd <- round(num, 6L)
+    df$denominator_assoc <- round(den, 6L)
+    df$R_kd <- round(num / den, 6L)
+
+    keys <- names(den_g)
+    by_h <- data.frame(
+      hospital = ifelse(keys == "\r", NA_character_, keys),
+      sum_probability = round(as.numeric(psum_g[keys]), 6L),
+      resistant_share_infections = round(as.numeric(res_g[keys]), 6L),
+      denominator_assoc = round(as.numeric(den_g[keys]), 6L),
+      fraction_assoc = round(as.numeric(num_g[keys] / den_g[keys]), 6L),
+      stringsAsFactors = FALSE
+    )
+    rownames(by_h) <- NULL
+    single <- nrow(by_h) == 1L
 
     out[[path]] <- list(
-      per_profile = df,
-      R_k         = round(R_k, 6L),
-      E_OR_k      = round(E_OR_k, 6L)
+      per_profile       = df,
+      by_hospital       = by_h,
+      R_k               = if (single) by_h$fraction_assoc else NA_real_,
+      denominator_assoc = if (single) by_h$denominator_assoc else NA_real_
     )
 
     message(sprintf(
-      "'%s': R_k (fatal resistance prevalence) = %.4f | E[OR_death] = %.4f | %d profiles (%d resistant).",
-      path, R_k, E_OR_k, nrow(df), sum(is_resistant)
+      "'%s': associated fraction of deaths computed for %d hospital group(s)%s.",
+      path, nrow(by_h),
+      if (single) sprintf(" (fraction = %.4f; resistant share of infections = %.4f)",
+                          by_h$fraction_assoc, by_h$resistant_share_infections) else
+        sprintf(" (range %.4f-%.4f)", min(by_h$fraction_assoc, na.rm = TRUE), max(by_h$fraction_assoc, na.rm = TRUE))
     ))
   }
 

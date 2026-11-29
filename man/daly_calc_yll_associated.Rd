@@ -2,152 +2,103 @@
 % Please edit documentation in R/daly_yll.R
 \name{daly_calc_yll_associated}
 \alias{daly_calc_yll_associated}
-\title{Compute YLL Associated with AMR (Patient-Level, Facility-Direct)}
+\title{Compute YLL Associated with Resistance}
 \usage{
 daly_calc_yll_associated(
-  data,
-  outcome_col,
-  death_value = "Death",
-  pathogen_col,
-  patient_col,
-  age_bin_col,
-  sex_col,
+  profiles_with_rr,
+  P_Lk_fatal_tbl,
+  pathogen_col = "pathogen",
+  plk_col = "P_Lk_fatal",
+  base_yll_col = "base_YLL_h_L",
   facility_col = NULL,
-  syndrome_col = NULL,
-  syndrome_name = NULL,
-  date_culture_col = NULL,
-  specimen_col = NULL,
-  poly_weight_method = "monomicrobial_proportion",
-  min_mono_per_facility = 30L,
-  gap_days = 14,
-  le_path = system.file("extdata", "life_expectancy_all.csv", package = "anumaan"),
-  male_value = "Male",
-  female_value = "Female",
-  age_bin_map = c(`<1` = "0-1"),
-  stratify_by = NULL
+  probability_col = "probability",
+  dominant_class_col = "dominant_class",
+  rr_col = "RR_death_profile",
+  mort_draws = NULL,
+  profile_draws = NULL,
+  conf_level = 0.95,
+  by_profile = FALSE
 )
 }
 \arguments{
-\item{data}{Data frame of patient-level facility records.}
+\item{profiles_with_rr}{Named list (one data frame per pathogen) from
+\code{daly_assign_mortality_rr_to_profiles()}.}
 
-\item{outcome_col}{Character.  Final outcome column.}
+\item{P_Lk_fatal_tbl}{Data frame with one row per (hospital x) syndrome x
+pathogen holding \code{plk_col} and \code{base_yll_col}, e.g. the
+\code{facility_level} element of \code{daly_calc_pathogen_fraction_fatal()}
+joined with \code{base_YLL_h_L} from \code{daly_calc_base_yll()}.}
 
-\item{death_value}{Character.  Value(s) indicating a fatal outcome.
-Default \code{"Death"}.  Pass a vector to match multiple labels
-(e.g. \code{c("Death","Died")}).}
+\item{pathogen_col}{Character. Pathogen column. Default \code{"pathogen"}.}
 
-\item{pathogen_col}{Character.  Pathogen / organism column (k).}
+\item{plk_col}{Character. Fatal pathogen fraction column. Default
+\code{"P_Lk_fatal"}.}
 
-\item{patient_col}{Character.  Unique patient identifier column.}
+\item{base_yll_col}{Character. Baseline YLL column. Default
+\code{"base_YLL_h_L"}.}
 
-\item{age_bin_col}{Character.  Column containing GBD-standard age
-bin labels (e.g. \code{"0-1"}, \code{"1-5"}, ..., \code{"85+"}).  Use
-\code{age_bin_map} to recode non-standard labels.}
+\item{facility_col}{Character or \code{NULL}. Hospital column of
+\code{P_Lk_fatal_tbl}; needed for hospital-specific profiles.}
 
-\item{sex_col}{Character.  Column containing patient sex.}
+\item{probability_col, dominant_class_col, rr_col}{Character. Profile
+probability, dominant class and RR columns of \code{profiles_with_rr}.}
 
-\item{facility_col}{Character or \code{NULL}.  Facility identifier
-column.  When supplied, polymicrobial weights are computed per facility
-and results include a \code{by_facility} breakdown.  Default \code{NULL}.}
+\item{mort_draws}{\code{NULL} or the mortality bootstrap draws (see
+"Intervals").}
 
-\item{syndrome_col}{Character or \code{NULL}.  Syndrome column.
-When \code{NULL} all syndromes are pooled; when supplied the
-\code{by_syndrome} and \code{by_syndrome_pathogen} outputs are populated.}
+\item{profile_draws}{\code{NULL} or a data frame of profile-probability
+draws (see "Intervals").}
 
-\item{syndrome_name}{Character or \code{NULL}.  If supplied, data
-are filtered to this syndrome before computation.  \code{NULL} = all.}
+\item{conf_level}{Numeric. Confidence level. Default 0.95.}
 
-\item{date_culture_col}{Character or \code{NULL}.  Culture date column
-used for polymicrobial episode detection.  When \code{NULL} polymicrobial
-flagging is skipped and all weights default to 1.}
-
-\item{specimen_col}{Character or \code{NULL}.  Specimen type column
-used alongside \code{date_culture_col} for polymicrobial detection.}
-
-\item{poly_weight_method}{Character.  Method for computing polymicrobial
-death weights.  Default \code{"monomicrobial_proportion"}.}
-
-\item{min_mono_per_facility}{Integer.  Minimum monomicrobial records per
-facility to use facility-specific weights; smaller facilities fall back
-to global weights.  Default \code{30L}.}
-
-\item{gap_days}{Integer.  Window (days) used for polymicrobial
-episode detection.  Default \code{14}.}
-
-\item{le_path}{Character.  Path to the India life expectancy
-CSV (or xlsx) file.  Defaults to the bundled \code{inst/extdata} copy.}
-
-\item{male_value}{Character.  Value in \code{sex_col} for males.
-Default \code{"Male"}.}
-
-\item{female_value}{Character.  Value in \code{sex_col} for females.
-Default \code{"Female"}.  All other values use the combined LE.}
-
-\item{age_bin_map}{Named character vector remapping non-standard
-age bin labels to LE-table labels.  Default \code{c("<1" = "0-1")}.}
-
-\item{stratify_by}{Character vector or \code{NULL}.  Additional
-columns to aggregate results by.  Default \code{NULL}.}
+\item{by_profile}{Logical. Also return YLL per resistant profile.}
 }
 \value{
-A named list:
-\describe{
-  \item{\code{total}}{Scalar: total YLL associated across all pathogens and
-    facilities.}
-  \item{\code{per_pathogen}}{Data frame: YLL summed per pathogen k, pooled
-    across facilities.  Columns: \code{pathogen_col}, \code{n_patients},
-    \code{YLL_associated_k}.}
-  \item{\code{by_age_sex}}{Data frame: YLL by \code{age_bin_col} x sex.}
-  \item{\code{by_pathogen_age_sex}}{Data frame: YLL by pathogen x
-    \code{age_bin_col} x sex.}
-  \item{\code{by_facility}}{Data frame (only when \code{facility_col} is
-    supplied): per-facility YLL, one row per facility x pathogen.}
-  \item{\code{by_syndrome}}{Data frame (only when \code{syndrome_col} is
-    supplied and \code{syndrome_name} is \code{NULL}): YLL by syndrome.}
-  \item{\code{by_syndrome_pathogen}}{Data frame (only when
-    \code{syndrome_col} supplied): YLL by syndrome x pathogen.}
-  \item{\code{stratified}}{Data frame (only when \code{stratify_by} is
-    supplied): YLL aggregated by the requested columns.}
-  \item{\code{patient_data}}{The death-cohort data frame used for
-    computation, with \code{polymicrobial_weight}, \code{life_expectancy},
-    and \code{yll_contribution} columns attached.}
-}
+A list: \code{total} (\code{P_Lk_fatal_tbl} with \code{YLL_k} =
+  base YLL x P, the fraction and \code{YLL_associated}, with
+  \code{_lower}/\code{_upper}, \code{n_draws} and
+  \code{uncertainty_sources} when draws are given); \code{by_pathogen}
+  (summed over syndromes per hospital x pathogen); and with
+  \code{by_profile = TRUE}, \code{by_profile} (one row per row x resistant
+  profile: \code{R_prime}, \code{RR_death}, \code{share} of the pathogen's
+  deaths and the profile's YLL; rows sum to the row's total).
 }
 \description{
-Computes years of life lost (YLL) associated with AMR directly from
-patient-level facility records, without requiring population-level
-P_LK (syndrome fractions) or R_kd (resistance profile scalars).
+Years of life lost from deaths with a resistant infection, per hospital h,
+syndrome L and pathogen k:
 }
 \details{
-For every fatal patient with pathogen k (and optionally syndrome L) the
-individual YLL contribution is:
-\deqn{\text{YLL}_{r,k} = \text{LE}(\text{age\_bin}_r, \text{sex}_r)
-  \times w_{r,k}}
-where \eqn{w_{r,k}} is the polymicrobial death weight for patient r and
-pathogen k (= 1 for monomicrobial, 0-1 for polymicrobial episodes).
-Total YLL associated:
-\deqn{\text{YLL}_{\text{associated}} = \sum_{r,k} \text{YLL}_{r,k}}
+\deqn{YLL^{assoc}_{h,L,k} = \text{base\_YLL}_{h,L} \times P_{h,L,k}
+  \times \text{Fraction}^{assoc}_{h,k}, \qquad
+  \text{Fraction}^{assoc}_{h,k} =
+  \frac{\sum_\delta R'_{h,k,\delta}\, RR_{h,k,d^*(\delta)}}
+       {(1 - \sum_\delta R'_{h,k,\delta}) \times 1 +
+        \sum_\delta R'_{h,k,\delta}\, RR_{h,k,d^*(\delta)}}}
 
-\strong{Polymicrobial weights} are computed via
-\code{prep_flag_polymicrobial()} + \code{prep_compute_poly_weights()}.
-When \code{facility_col} is provided the weights
-are derived per facility (reflecting local organism distributions), with
-automatic fallback to globally-pooled proportions for facilities whose
-monomicrobial reference pool is smaller than \code{min_mono_per_facility}.
-If \code{date_culture_col} is \code{NULL} polymicrobial flagging is
-skipped and all weights default to 1.
+with sums over the resistant profiles \eqn{\delta}. \code{base_YLL} comes
+from \code{daly_calc_base_yll()}, \eqn{P_{h,L,k}} from
+\code{daly_calc_pathogen_fraction_fatal()}, and \eqn{R'} and \eqn{RR} (the
+relative risk of death of the profile's dominant class) from
+\code{daly_assign_mortality_rr_to_profiles()}. Summed over syndromes,
+\eqn{YLL_{h,k} = \sum_L \text{base\_YLL}_{h,L} P_{h,L,k}} times the
+fraction (\code{by_pathogen}). Pathogen-specific YLL overlap when deaths
+have several pathogens and must not be summed across pathogens.
 }
-\examples{
-cohort <- data.frame(
-  patient_id    = sprintf("P\%02d", 1:6),
-  final_outcome = c("Death", "Death", "Discharged", "Death", "Discharged", "Death"),
-  organism_name = rep(c("Escherichia coli", "Klebsiella pneumoniae"), 3),
-  age_bin       = c("40-45", "60-65", "20-25", "0-1", "70-75", "85+"),
-  sex           = c("Male", "Female", "Male", "Female", "Male", "Female")
-)
-yll <- daly_calc_yll_associated(cohort,
-  outcome_col = "final_outcome", pathogen_col = "organism_name",
-  patient_col = "patient_id", age_bin_col = "age_bin", sex_col = "sex"
-)
-yll$per_pathogen
+\section{Intervals}{
+
+With \code{mort_draws} (the \code{draws} element of
+\code{daly_fit_mortality_rr(..., ci_method = "bootstrap", return_draws =
+TRUE)}) the fraction is recomputed for every bootstrap draw, with each
+profile's dominant class held at its point-estimate assignment; with
+\code{profile_draws} (columns \code{pathogen}, \code{hospital},
+\code{profile}, \code{draw}, \code{probability}) the profile
+probabilities of draw b are paired with mortality draw b. Percentile
+intervals follow. Without \code{profile_draws}, profile probabilities are
+held at their point estimates (\code{uncertainty_sources = "RR only"}).
+\code{base_YLL} and \eqn{P} are observed counts and carry no uncertainty.
+}
+
+\seealso{
+\code{\link{daly_calc_yll_attributable}}, \code{\link{daly_calc_base_yll}},
+  \code{\link{daly_calc_resistance_prevalence_fatal}}
 }
