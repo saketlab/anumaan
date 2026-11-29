@@ -66,7 +66,7 @@ daly_calc_pathogen_fraction_nonfatal(
 
 - outcome_col:
 
-  Character. Final patient outcome column.
+  Character. Final outcome column.
 
 - discharged_value:
 
@@ -76,15 +76,14 @@ daly_calc_pathogen_fraction_nonfatal(
 - glass_ref:
 
   Character vector of valid pathogen names, or a data frame with columns
-  `specimen` and `pathogen`. Applied to polymicrobial patients only.
-  When `specimen_name` is `NULL` and `glass_ref` is a data frame, all
-  pathogens in the reference are used regardless of specimen. `NULL`
-  skips GLASS filtering.
+  `specimen` and `pathogen`. Applied to polymicrobial rows only. When
+  `specimen_name` is `NULL` and `glass_ref` is a data frame, all
+  pathogens in the reference are used. `NULL` skips GLASS filtering.
 
 - facility_col:
 
   Character or NULL. Facility identifier column. When provided without
-  `facility_name`, returns both facility-level and pooled P_LK.
+  `facility_name`, returns both facility-level and pooled fractions.
 
 - facility_name:
 
@@ -166,7 +165,7 @@ daly_calc_pathogen_fraction_nonfatal(fac, "syndrome", "BSI",
   polymicrobial_col = "poly", patient_col = "patient_id",
   pathogen_col = "organism", outcome_col = "outcome"
 )
-#> P'LK computed (full weighting): 2 pathogen(s), N^NF_L = 4 case(s).
+#> P'LK computed (full weighting): 2 pathogen(s), N_NF_L = 4 case(s).
 #> $P_Lk_prime
 #>        organism N_NF_LK N_NF_L P_Lk_prime
 #> 1       E. coli       3      4       0.75

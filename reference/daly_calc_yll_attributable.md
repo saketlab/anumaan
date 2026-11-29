@@ -1,178 +1,100 @@
-# Compute YLL Attributable to AMR
+# Compute YLL Attributable to Resistance
 
-Takes the per-patient YLL data produced by
-[`daly_calc_yll_associated()`](https://saketlab.github.io/anumaan/reference/daly_calc_yll_associated.md)
-(which already contains `life_expectancy`, `death_weight`, and
-`yll_contribution`) and multiplies by the mortality PAF from
-[`daly_calc_paf_mortality()`](https://saketlab.github.io/anumaan/reference/daly_calc_paf_mortality.md)
-to produce AMR-attributable YLL.
+Years of life lost from deaths that would not have occurred had every
+infection been susceptible, per hospital h, syndrome L and pathogen k:
 
 ## Usage
 
 ``` r
 daly_calc_yll_attributable(
-  yll_patient_data,
-  paf_mort,
-  pathogen_col,
-  patient_col,
-  age_bin_col,
-  sex_col = ".sex_norm",
-  resistance_profile_col = NULL,
-  profile_col = "profile",
+  profiles_with_rr,
+  P_Lk_fatal_tbl,
+  pathogen_col = "pathogen",
+  plk_col = "P_Lk_fatal",
+  base_yll_col = "base_YLL_h_L",
   facility_col = NULL,
-  syndrome_col = NULL,
-  stratify_by = NULL
+  probability_col = "probability",
+  dominant_class_col = "dominant_class",
+  rr_col = "RR_death_profile",
+  mort_draws = NULL,
+  profile_draws = NULL,
+  conf_level = 0.95,
+  by_profile = FALSE
 )
 ```
 
 ## Arguments
 
-- yll_patient_data:
+- profiles_with_rr:
 
-  Data frame: the `patient_data` element from
-  [`daly_calc_yll_associated()`](https://saketlab.github.io/anumaan/reference/daly_calc_yll_associated.md),
-  with `life_expectancy`, `death_weight`, and `yll_contribution`
-  columns.
+  Named list (one data frame per pathogen) from
+  [`daly_assign_mortality_rr_to_profiles()`](https://saketlab.github.io/anumaan/reference/daly_assign_mortality_rr_to_profiles.md).
 
-- paf_mort:
+- P_Lk_fatal_tbl:
 
-  Named list returned by
-  [`daly_calc_paf_mortality()`](https://saketlab.github.io/anumaan/reference/daly_calc_paf_mortality.md).
+  Data frame with one row per (hospital x) syndrome x pathogen holding
+  `plk_col` and `base_yll_col`, e.g. the `facility_level` element of
+  [`daly_calc_pathogen_fraction_fatal()`](https://saketlab.github.io/anumaan/reference/daly_calc_pathogen_fraction_fatal.md)
+  joined with `base_YLL_h_L` from
+  [`daly_calc_base_yll()`](https://saketlab.github.io/anumaan/reference/daly_calc_base_yll.md).
 
 - pathogen_col:
 
-  Character. Pathogen column.
+  Character. Pathogen column. Default `"pathogen"`.
 
-- patient_col:
+- plk_col:
 
-  Character. Patient identifier column.
+  Character. Fatal pathogen fraction column. Default `"P_Lk_fatal"`.
 
-- age_bin_col:
+- base_yll_col:
 
-  Character. Age bin column.
-
-- sex_col:
-
-  Character. Normalised sex column. Default `".sex_norm"`.
-
-- resistance_profile_col:
-
-  Character or `NULL`. Column holding the resistance profile identifier
-  per patient row. When supplied, per-profile PAF is applied instead of
-  a scalar PAF_k. Default `NULL`.
-
-- profile_col:
-
-  Character. Profile identifier column in the `paf_mort` per-profile
-  data frames. Default `"profile"`.
+  Character. Baseline YLL column. Default `"base_YLL_h_L"`.
 
 - facility_col:
 
-  Character or `NULL`. Facility identifier column. When supplied results
-  include a `by_facility` breakdown. Default `NULL`.
+  Character or `NULL`. Hospital column of `P_Lk_fatal_tbl`; needed for
+  hospital-specific profiles.
 
-- syndrome_col:
+- probability_col, dominant_class_col, rr_col:
 
-  Character or `NULL`. Syndrome column.
+  Character. Profile probability, dominant class and RR columns of
+  `profiles_with_rr`.
 
-- stratify_by:
+- mort_draws:
 
-  Character vector or `NULL`. Additional columns to aggregate results
-  by. Default `NULL`.
+  `NULL` or the mortality bootstrap draws (see "Intervals").
+
+- profile_draws:
+
+  `NULL` or a data frame of profile-probability draws (see "Intervals").
+
+- conf_level:
+
+  Numeric. Confidence level. Default 0.95.
+
+- by_profile:
+
+  Logical. Also return YLL per resistant profile.
 
 ## Value
 
-A list:
-
-- total:
-
-  Scalar: total AMR-attributable YLL.
-
-- per_pathogen:
-
-  One row per pathogen: `pathogen_col`, `n_patients`,
-  `YLL_associated_k`, `PAF_k_mort`, `YLL_attributable_k`.
-
-- by_age_sex:
-
-  YLL attributable stratified by age_bin x sex.
-
-- by_pathogen_age_sex:
-
-  YLL attributable by pathogen x age_bin x sex.
-
-- by_facility:
-
-  Per-facility breakdown (when `facility_col` supplied).
-
-- by_syndrome:
-
-  Per-syndrome breakdown (when `syndrome_col` supplied).
-
-- by_syndrome_pathogen:
-
-  Per-syndrome x pathogen (when `syndrome_col` supplied).
-
-- stratified:
-
-  User-defined stratification (when `stratify_by` supplied).
-
-- patient_data:
-
-  Patient-level data augmented with `PAF_kd` and
-  `YLL_attributable_contribution`.
+As
+[`daly_calc_yll_associated()`](https://saketlab.github.io/anumaan/reference/daly_calc_yll_associated.md),
+with `MortPAF` and `YLL_attributable`.
 
 ## Details
 
-**Two PAF modes:**
+\$\$YLL^{attrib}\_{h,L,k} = \text{base\\YLL}\_{h,L} \times P\_{h,L,k}
+\times \text{MortPAF}\_{h,k}, \qquad \text{MortPAF}\_{h,k} =
+\frac{\sum\_\delta R'\_{h,k,\delta}\\(RR\_{h,k,d^\*(\delta)} - 1)} {1 +
+\sum\_\delta R'\_{h,k,\delta}\\(RR\_{h,k,d^\*(\delta)} - 1)}\$\$
 
-- PAF_k scalar mode (default):
+The denominator equals that of
+[`daly_calc_yll_associated()`](https://saketlab.github.io/anumaan/reference/daly_calc_yll_associated.md),
+so attributable YLL never exceed associated YLL when every RR is at
+least 1. Inputs, intervals and outputs are as in
+[`daly_calc_yll_associated()`](https://saketlab.github.io/anumaan/reference/daly_calc_yll_associated.md).
 
-  When `resistance_profile_col` is `NULL`, the overall mortality PAF per
-  pathogen k (`PAF_k_mort`) from `paf_mort` is used as a scalar
-  multiplier.
+## See also
 
-- Per-profile mode:
-
-  When `resistance_profile_col` is supplied, each patient row is matched
-  to its resistance profile delta and the profile-specific
-  `PAF_mortality` is applied. Patients whose profile does not appear in
-  `paf_mort` receive `NA` and a warning is issued.
-
-\$\$\text{YLL}^{\text{attr}}\_{i,k} = \text{yll\\contribution}\_{i,k}
-\times \text{PAF}\_{k(,\delta)}\$\$
-
-## Examples
-
-``` r
-cohort <- data.frame(
-  patient_id    = sprintf("P%02d", 1:6),
-  final_outcome = c("Death", "Death", "Discharged", "Death", "Discharged", "Death"),
-  organism_name = rep(c("Escherichia coli", "Klebsiella pneumoniae"), 3),
-  age_bin       = c("40-45", "60-65", "20-25", "0-1", "70-75", "85+"),
-  sex           = c("Male", "Female", "Male", "Female", "Male", "Female")
-)
-yll <- daly_calc_yll_associated(cohort,
-  outcome_col = "final_outcome", pathogen_col = "organism_name",
-  patient_col = "patient_id", age_bin_col = "age_bin", sex_col = "sex"
-)
-#> Computing polymicrobial weights (global)...
-#> Death cohort: 4 rows | 4 patients | 2 pathogens
-#> YLL associated: total = 131.60 years | 2 pathogens | 4 patients
-paf_mort <- list(
-  "Escherichia coli"      = list(PAF_k_mort = 0.20),
-  "Klebsiella pneumoniae" = list(PAF_k_mort = 0.35)
-)
-yll_attr <- daly_calc_yll_attributable(yll$patient_data, paf_mort,
-  pathogen_col = "organism_name", patient_col = "patient_id",
-  age_bin_col = "age_bin"
-)
-#> PAF mode: PAF_k scalar
-#> YLL attributable: total = 41.09 years | associated = 131.60 years | 2 pathogens | 4 patients
-yll_attr$per_pathogen
-#> # A tibble: 2 × 5
-#>   organism_name        n_patients YLL_associated_k YLL_attributable_k PAF_k_mort
-#>   <chr>                     <int>            <dbl>              <dbl>      <dbl>
-#> 1 Escherichia coli              1             33.1               6.62       0.2 
-#> 2 Klebsiella pneumoni…          3             98.5              34.5        0.35
-```
+[`daly_calc_paf_mortality`](https://saketlab.github.io/anumaan/reference/daly_calc_paf_mortality.md)

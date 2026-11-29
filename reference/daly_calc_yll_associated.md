@@ -1,224 +1,126 @@
-# Compute YLL Associated with AMR (Patient-Level, Facility-Direct)
+# Compute YLL Associated with Resistance
 
-Computes years of life lost (YLL) associated with AMR directly from
-patient-level facility records, without requiring population-level P_LK
-(syndrome fractions) or R_kd (resistance profile scalars).
+Years of life lost from deaths with a resistant infection, per hospital
+h, syndrome L and pathogen k:
 
 ## Usage
 
 ``` r
 daly_calc_yll_associated(
-  data,
-  outcome_col,
-  death_value = "Death",
-  pathogen_col,
-  patient_col,
-  age_bin_col,
-  sex_col,
+  profiles_with_rr,
+  P_Lk_fatal_tbl,
+  pathogen_col = "pathogen",
+  plk_col = "P_Lk_fatal",
+  base_yll_col = "base_YLL_h_L",
   facility_col = NULL,
-  syndrome_col = NULL,
-  syndrome_name = NULL,
-  date_culture_col = NULL,
-  specimen_col = NULL,
-  poly_weight_method = "monomicrobial_proportion",
-  min_mono_per_facility = 30L,
-  gap_days = 14,
-  le_path = system.file("extdata", "life_expectancy_all.csv", package = "anumaan"),
-  male_value = "Male",
-  female_value = "Female",
-  age_bin_map = c(`<1` = "0-1"),
-  stratify_by = NULL
+  probability_col = "probability",
+  dominant_class_col = "dominant_class",
+  rr_col = "RR_death_profile",
+  mort_draws = NULL,
+  profile_draws = NULL,
+  conf_level = 0.95,
+  by_profile = FALSE
 )
 ```
 
 ## Arguments
 
-- data:
+- profiles_with_rr:
 
-  Data frame of patient-level facility records.
+  Named list (one data frame per pathogen) from
+  [`daly_assign_mortality_rr_to_profiles()`](https://saketlab.github.io/anumaan/reference/daly_assign_mortality_rr_to_profiles.md).
 
-- outcome_col:
+- P_Lk_fatal_tbl:
 
-  Character. Final outcome column.
-
-- death_value:
-
-  Character. Value(s) indicating a fatal outcome. Default `"Death"`.
-  Pass a vector to match multiple labels (e.g. `c("Death","Died")`).
+  Data frame with one row per (hospital x) syndrome x pathogen holding
+  `plk_col` and `base_yll_col`, e.g. the `facility_level` element of
+  [`daly_calc_pathogen_fraction_fatal()`](https://saketlab.github.io/anumaan/reference/daly_calc_pathogen_fraction_fatal.md)
+  joined with `base_YLL_h_L` from
+  [`daly_calc_base_yll()`](https://saketlab.github.io/anumaan/reference/daly_calc_base_yll.md).
 
 - pathogen_col:
 
-  Character. Pathogen / organism column (k).
+  Character. Pathogen column. Default `"pathogen"`.
 
-- patient_col:
+- plk_col:
 
-  Character. Unique patient identifier column.
+  Character. Fatal pathogen fraction column. Default `"P_Lk_fatal"`.
 
-- age_bin_col:
+- base_yll_col:
 
-  Character. Column containing GBD-standard age bin labels (e.g.
-  `"0-1"`, `"1-5"`, ..., `"85+"`). Use `age_bin_map` to recode
-  non-standard labels.
-
-- sex_col:
-
-  Character. Column containing patient sex.
+  Character. Baseline YLL column. Default `"base_YLL_h_L"`.
 
 - facility_col:
 
-  Character or `NULL`. Facility identifier column. When supplied,
-  polymicrobial weights are computed per facility and results include a
-  `by_facility` breakdown. Default `NULL`.
+  Character or `NULL`. Hospital column of `P_Lk_fatal_tbl`; needed for
+  hospital-specific profiles.
 
-- syndrome_col:
+- probability_col, dominant_class_col, rr_col:
 
-  Character or `NULL`. Syndrome column. When `NULL` all syndromes are
-  pooled; when supplied the `by_syndrome` and `by_syndrome_pathogen`
-  outputs are populated.
+  Character. Profile probability, dominant class and RR columns of
+  `profiles_with_rr`.
 
-- syndrome_name:
+- mort_draws:
 
-  Character or `NULL`. If supplied, data are filtered to this syndrome
-  before computation. `NULL` = all.
+  `NULL` or the mortality bootstrap draws (see "Intervals").
 
-- date_culture_col:
+- profile_draws:
 
-  Character or `NULL`. Culture date column used for polymicrobial
-  episode detection. When `NULL` polymicrobial flagging is skipped and
-  all weights default to 1.
+  `NULL` or a data frame of profile-probability draws (see "Intervals").
 
-- specimen_col:
+- conf_level:
 
-  Character or `NULL`. Specimen type column used alongside
-  `date_culture_col` for polymicrobial detection.
+  Numeric. Confidence level. Default 0.95.
 
-- poly_weight_method:
+- by_profile:
 
-  Character. Method for computing polymicrobial death weights. Default
-  `"monomicrobial_proportion"`.
-
-- min_mono_per_facility:
-
-  Integer. Minimum monomicrobial records per facility to use
-  facility-specific weights; smaller facilities fall back to global
-  weights. Default `30L`.
-
-- gap_days:
-
-  Integer. Window (days) used for polymicrobial episode detection.
-  Default `14`.
-
-- le_path:
-
-  Character. Path to the India life expectancy CSV (or xlsx) file.
-  Defaults to the bundled `inst/extdata` copy.
-
-- male_value:
-
-  Character. Value in `sex_col` for males. Default `"Male"`.
-
-- female_value:
-
-  Character. Value in `sex_col` for females. Default `"Female"`. All
-  other values use the combined LE.
-
-- age_bin_map:
-
-  Named character vector remapping non-standard age bin labels to
-  LE-table labels. Default `c("<1" = "0-1")`.
-
-- stratify_by:
-
-  Character vector or `NULL`. Additional columns to aggregate results
-  by. Default `NULL`.
+  Logical. Also return YLL per resistant profile.
 
 ## Value
 
-A named list:
-
-- `total`:
-
-  Scalar: total YLL associated across all pathogens and facilities.
-
-- `per_pathogen`:
-
-  Data frame: YLL summed per pathogen k, pooled across facilities.
-  Columns: `pathogen_col`, `n_patients`, `YLL_associated_k`.
-
-- `by_age_sex`:
-
-  Data frame: YLL by `age_bin_col` x sex.
-
-- `by_pathogen_age_sex`:
-
-  Data frame: YLL by pathogen x `age_bin_col` x sex.
-
-- `by_facility`:
-
-  Data frame (only when `facility_col` is supplied): per-facility YLL,
-  one row per facility x pathogen.
-
-- `by_syndrome`:
-
-  Data frame (only when `syndrome_col` is supplied and `syndrome_name`
-  is `NULL`): YLL by syndrome.
-
-- `by_syndrome_pathogen`:
-
-  Data frame (only when `syndrome_col` supplied): YLL by syndrome x
-  pathogen.
-
-- `stratified`:
-
-  Data frame (only when `stratify_by` is supplied): YLL aggregated by
-  the requested columns.
-
-- `patient_data`:
-
-  The death-cohort data frame used for computation, with
-  `polymicrobial_weight`, `life_expectancy`, and `yll_contribution`
-  columns attached.
+A list: `total` (`P_Lk_fatal_tbl` with `YLL_k` = base YLL x P, the
+fraction and `YLL_associated`, with `_lower`/`_upper`, `n_draws` and
+`uncertainty_sources` when draws are given); `by_pathogen` (summed over
+syndromes per hospital x pathogen); and with `by_profile = TRUE`,
+`by_profile` (one row per row x resistant profile: `R_prime`,
+`RR_death`, `share` of the pathogen's deaths and the profile's YLL; rows
+sum to the row's total).
 
 ## Details
 
-For every fatal patient with pathogen k (and optionally syndrome L) the
-individual YLL contribution is: \$\$\text{YLL}\_{r,k} =
-\text{LE}(\text{age\\bin}\_r, \text{sex}\_r) \times w\_{r,k}\$\$ where
-\\w\_{r,k}\\ is the polymicrobial death weight for patient r and
-pathogen k (= 1 for monomicrobial, 0-1 for polymicrobial episodes).
-Total YLL associated: \$\$\text{YLL}\_{\text{associated}} = \sum\_{r,k}
-\text{YLL}\_{r,k}\$\$
+\$\$YLL^{assoc}\_{h,L,k} = \text{base\\YLL}\_{h,L} \times P\_{h,L,k}
+\times \text{Fraction}^{assoc}\_{h,k}, \qquad
+\text{Fraction}^{assoc}\_{h,k} = \frac{\sum\_\delta R'\_{h,k,\delta}\\
+RR\_{h,k,d^\*(\delta)}} {(1 - \sum\_\delta R'\_{h,k,\delta}) \times 1 +
+\sum\_\delta R'\_{h,k,\delta}\\ RR\_{h,k,d^\*(\delta)}}\$\$
 
-**Polymicrobial weights** are computed via
-[`prep_flag_polymicrobial()`](https://saketlab.github.io/anumaan/reference/prep_flag_polymicrobial.md) +
-[`prep_compute_poly_weights()`](https://saketlab.github.io/anumaan/reference/prep_compute_poly_weights.md).
-When `facility_col` is provided the weights are derived per facility
-(reflecting local organism distributions), with automatic fallback to
-globally-pooled proportions for facilities whose monomicrobial reference
-pool is smaller than `min_mono_per_facility`. If `date_culture_col` is
-`NULL` polymicrobial flagging is skipped and all weights default to 1.
+with sums over the resistant profiles \\\delta\\. `base_YLL` comes from
+[`daly_calc_base_yll()`](https://saketlab.github.io/anumaan/reference/daly_calc_base_yll.md),
+\\P\_{h,L,k}\\ from
+[`daly_calc_pathogen_fraction_fatal()`](https://saketlab.github.io/anumaan/reference/daly_calc_pathogen_fraction_fatal.md),
+and \\R'\\ and \\RR\\ (the relative risk of death of the profile's
+dominant class) from
+[`daly_assign_mortality_rr_to_profiles()`](https://saketlab.github.io/anumaan/reference/daly_assign_mortality_rr_to_profiles.md).
+Summed over syndromes, \\YLL\_{h,k} = \sum_L \text{base\\YLL}\_{h,L}
+P\_{h,L,k}\\ times the fraction (`by_pathogen`). Pathogen-specific YLL
+overlap when deaths have several pathogens and must not be summed across
+pathogens.
 
-## Examples
+## Intervals
 
-``` r
-cohort <- data.frame(
-  patient_id    = sprintf("P%02d", 1:6),
-  final_outcome = c("Death", "Death", "Discharged", "Death", "Discharged", "Death"),
-  organism_name = rep(c("Escherichia coli", "Klebsiella pneumoniae"), 3),
-  age_bin       = c("40-45", "60-65", "20-25", "0-1", "70-75", "85+"),
-  sex           = c("Male", "Female", "Male", "Female", "Male", "Female")
-)
-yll <- daly_calc_yll_associated(cohort,
-  outcome_col = "final_outcome", pathogen_col = "organism_name",
-  patient_col = "patient_id", age_bin_col = "age_bin", sex_col = "sex"
-)
-#> Computing polymicrobial weights (global)...
-#> Death cohort: 4 rows | 4 patients | 2 pathogens
-#> YLL associated: total = 131.60 years | 2 pathogens | 4 patients
-yll$per_pathogen
-#> # A tibble: 2 × 3
-#>   organism_name         n_patients YLL_associated_k
-#>   <chr>                      <int>            <dbl>
-#> 1 Escherichia coli               1             33.1
-#> 2 Klebsiella pneumoniae          3             98.5
-```
+With `mort_draws` (the `draws` element of
+`daly_fit_mortality_rr(..., ci_method = "bootstrap", return_draws = TRUE)`)
+the fraction is recomputed for every bootstrap draw, with each profile's
+dominant class held at its point-estimate assignment; with
+`profile_draws` (columns `pathogen`, `hospital`, `profile`, `draw`,
+`probability`) the profile probabilities of draw b are paired with
+mortality draw b. Percentile intervals follow. Without `profile_draws`,
+profile probabilities are held at their point estimates
+(`uncertainty_sources = "RR only"`). `base_YLL` and \\P\\ are observed
+counts and carry no uncertainty.
+
+## See also
+
+[`daly_calc_yll_attributable`](https://saketlab.github.io/anumaan/reference/daly_calc_yll_attributable.md),
+[`daly_calc_base_yll`](https://saketlab.github.io/anumaan/reference/daly_calc_base_yll.md),
+[`daly_calc_resistance_prevalence_fatal`](https://saketlab.github.io/anumaan/reference/daly_calc_resistance_prevalence_fatal.md)

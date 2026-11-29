@@ -58,7 +58,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">anumaan</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.0.9048</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.0.9049</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -108,7 +108,7 @@
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Getting Started with anumaan</h1>
             
-            <h4 data-toc-skip class="date">2026-11-28</h4>
+            <h4 data-toc-skip class="date">2026-11-29</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/saketlab/anumaan/blob/main/vignettes/getting-started.Rmd" class="external-link"><code>vignettes/getting-started.Rmd</code></a></small>
       <div class="d-none name"><code>getting-started.Rmd</code></div>
@@ -323,10 +323,17 @@ been susceptible (<code><a href="../reference/daly_calc_paf_los.html">daly_calc_
 <div class="section level3">
 <h3 id="years-of-life-lost">Years of life lost<a class="anchor" aria-label="anchor" href="#years-of-life-lost"></a>
 </h3>
-<p><code><a href="../reference/daly_calc_yll_associated.html">daly_calc_yll_associated()</a></code> sums the remaining life
-expectancy, by age bin and sex, of patients who died with the infection.
-<code><a href="../reference/daly_calc_yll_attributable.html">daly_calc_yll_attributable()</a></code> multiplies that by the
-mortality PAF to give the share due to resistance.</p>
+<p><code><a href="../reference/daly_count_fatal_cases.html">daly_count_fatal_cases()</a></code> counts the deaths of each
+syndrome per hospital and <code><a href="../reference/daly_calc_base_yll.html">daly_calc_base_yll()</a></code> turns them
+into baseline YLL, using the remaining life expectancy of each age bin
+(and, optionally, sex). <code><a href="../reference/daly_calc_pathogen_fraction_fatal.html">daly_calc_pathogen_fraction_fatal()</a></code>
+splits the baseline YLL by pathogen.
+<code><a href="../reference/daly_calc_yll_associated.html">daly_calc_yll_associated()</a></code> keeps the share of deaths that
+had a resistant infection, and <code><a href="../reference/daly_calc_yll_attributable.html">daly_calc_yll_attributable()</a></code>
+the share that would not have occurred had every infection been
+susceptible (the mortality PAF), both from the relative risk of death of
+each resistance profile (<code><a href="../reference/daly_fit_mortality_rr.html">daly_fit_mortality_rr()</a></code>,
+<code><a href="../reference/daly_assign_mortality_rr_to_profiles.html">daly_assign_mortality_rr_to_profiles()</a></code>).</p>
 </div>
 <div class="section level3">
 <h3 id="years-lived-with-disability">Years lived with disability<a class="anchor" aria-label="anchor" href="#years-lived-with-disability"></a>

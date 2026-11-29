@@ -227,12 +227,21 @@ occurred had every infection been susceptible
 
 ### Years of life lost
 
+[`daly_count_fatal_cases()`](https://saketlab.github.io/anumaan/reference/daly_count_fatal_cases.md)
+counts the deaths of each syndrome per hospital and
+[`daly_calc_base_yll()`](https://saketlab.github.io/anumaan/reference/daly_calc_base_yll.md)
+turns them into baseline YLL, using the remaining life expectancy of
+each age bin (and, optionally, sex).
+[`daly_calc_pathogen_fraction_fatal()`](https://saketlab.github.io/anumaan/reference/daly_calc_pathogen_fraction_fatal.md)
+splits the baseline YLL by pathogen.
 [`daly_calc_yll_associated()`](https://saketlab.github.io/anumaan/reference/daly_calc_yll_associated.md)
-sums the remaining life expectancy, by age bin and sex, of patients who
-died with the infection.
+keeps the share of deaths that had a resistant infection, and
 [`daly_calc_yll_attributable()`](https://saketlab.github.io/anumaan/reference/daly_calc_yll_attributable.md)
-multiplies that by the mortality PAF to give the share due to
-resistance.
+the share that would not have occurred had every infection been
+susceptible (the mortality PAF), both from the relative risk of death of
+each resistance profile
+([`daly_fit_mortality_rr()`](https://saketlab.github.io/anumaan/reference/daly_fit_mortality_rr.md),
+[`daly_assign_mortality_rr_to_profiles()`](https://saketlab.github.io/anumaan/reference/daly_assign_mortality_rr_to_profiles.md)).
 
 ### Years lived with disability
 

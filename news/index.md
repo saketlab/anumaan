@@ -1,5 +1,89 @@
 # Changelog
 
+## anumaan 0.1.0.9049
+
+- [`daly_fit_mortality_rr()`](https://saketlab.github.io/anumaan/reference/daly_fit_mortality_rr.md)
+  is rewritten to match
+  [`daly_fit_los_rr()`](https://saketlab.github.io/anumaan/reference/daly_fit_los_rr.md).
+  It fits one logistic regression per pathogen x antibiotic class across
+  all hospitals, with hospital as a fixed effect
+  (`hospital_effect = "fixed"`; `"none"` and `"stratified"` are also
+  available), on admissions that died (`death_value`) or were discharged
+  alive (`survivor_value`); other outcomes are excluded and counted in
+  `outcomes`. The unit is the admission (`admission_id_col`), clustered
+  by `cluster_id_col`. Covariates are age, sex, HAI (from
+  `infection_type_col`) and ICU, taken from the earliest culture of the
+  pathogen; comorbidity and syndrome are no longer used. By
+  g-computation over each hospital’s resistant admissions it returns
+  `p_R`, `p_S`, `RR_death = p_R / p_S` and the risk difference per
+  hospital, with bootstrap (default) or delta-method intervals and
+  optional draws, besides the shared `OR_death`. `firth = TRUE`
+  (default) fits by Firth’s penalised likelihood so hospitals with no
+  deaths keep finite estimates. The return value is now a list (`rr`,
+  `hospital`, `draws`, `skipped`, `outcomes`) instead of a data frame.
+  `patient_id_col` is deprecated; `comorbidity_col`,
+  `date_admission_col`, `final_outcome_date_col`, `hai_threshold_hours`
+  and `phi_threshold` are deprecated and ignored.
+- New
+  [`daly_assign_mortality_rr_to_profiles()`](https://saketlab.github.io/anumaan/reference/daly_assign_mortality_rr_to_profiles.md)
+  gives each resistance profile (R/S strings of a burden table) the
+  relative risk of death of its dominant class, chosen with each
+  hospital’s own `RR_death` (max rule), with the all-hospital estimate
+  for rows without a hospital estimate.
+- [`daly_calc_paf_mortality()`](https://saketlab.github.io/anumaan/reference/daly_calc_paf_mortality.md)
+  uses the relative risk of death
+  (`rr_profile_col = "RR_death_profile"`) instead of the odds ratio and
+  computes the Levin PAF within each hospital (`hospital_col`),
+  returning `by_hospital`; `PAF_k_mort` is `NA` when there are several
+  hospitals.
+- [`daly_calc_resistance_prevalence_fatal()`](https://saketlab.github.io/anumaan/reference/daly_calc_resistance_prevalence_fatal.md)
+  computes the fraction of deaths associated with resistance, sum(R’ x
+  RR) / ((1 - sum R’) x 1 + sum(R’ x RR)) over the resistant profiles,
+  within each hospital (`hospital_col`), using the relative risk of
+  death (`rr_profile_col = "RR_death_profile"`) instead of the odds
+  ratio. Resistant profiles are those whose `dominant_class` is not
+  `"all_susceptible"` (or whose profile string contains an R). It
+  returns `by_hospital` (`fraction_assoc`, `denominator_assoc`,
+  `resistant_share_infections`) and each profile’s share of deaths
+  (`R_kd`); `E_OR_k` is replaced by `denominator_assoc`, and `R_k` is
+  `NA` when there are several hospitals.
+- New
+  [`daly_count_fatal_cases()`](https://saketlab.github.io/anumaan/reference/daly_count_fatal_cases.md)
+  counts the deaths D_h,L: distinct fatal admissions per syndrome and
+  hospital, with the same rules as
+  [`daly_count_non_fatal_incident_cases()`](https://saketlab.github.io/anumaan/reference/daly_count_non_fatal_incident_cases.md)
+  (both now share one counting helper).
+- New
+  [`daly_calc_base_yll()`](https://saketlab.github.io/anumaan/reference/daly_calc_base_yll.md)
+  computes the baseline YLL per hospital and syndrome, base_YLL_h,L =
+  sum over age bins of D_h,L x p_x x e_x, where p_x is the observed
+  share of the deaths in age bin x (deaths without an age bin are spread
+  over the bins) and e_x the life expectancy from the bundled India life
+  table. With `by_sex = TRUE` the strata are age bin x sex with
+  sex-specific life expectancy. Returns `total`, `by_age` and, with sex,
+  `by_sex` and `by_age_sex`, which all sum to the same total.
+- [`daly_calc_pathogen_fraction_fatal()`](https://saketlab.github.io/anumaan/reference/daly_calc_pathogen_fraction_fatal.md)
+  now matches
+  [`daly_calc_pathogen_fraction_nonfatal()`](https://saketlab.github.io/anumaan/reference/daly_calc_pathogen_fraction_nonfatal.md)
+  (one shared implementation). It gains `polymicrobial_weight`; the new
+  default `"full"` counts a death fully for every pathogen it has, with
+  the denominator every death of the syndrome in the hospital (= D_h,L);
+  `"split"` keeps the previous 1/m weighting. The per-hospital counts
+  are named `N_F_hLK` / `N_F_hL`, and `polymicrobial_col` is only needed
+  with `glass_ref`.
+- [`daly_calc_yll_associated()`](https://saketlab.github.io/anumaan/reference/daly_calc_yll_associated.md)
+  and
+  [`daly_calc_yll_attributable()`](https://saketlab.github.io/anumaan/reference/daly_calc_yll_attributable.md)
+  are rewritten as direct, hospital-wise equations, replacing the
+  previous patient-level versions: YLL = base_YLL_h,L x P_h,L,k x the
+  fraction of deaths associated with resistance (associated) or the
+  mortality PAF (attributable), both computed from the profile shares
+  and the relative risk of death of each profile’s dominant class. With
+  `mort_draws` (the mortality bootstrap draws) and `profile_draws` they
+  return percentile intervals from paired draws; `by_pathogen` sums over
+  syndromes and `by_profile = TRUE` gives each resistant profile’s
+  contribution.
+
 ## anumaan 0.1.0.9048
 
 - [`daly_calc_yld_associated()`](https://saketlab.github.io/anumaan/reference/daly_calc_yld_associated.md)

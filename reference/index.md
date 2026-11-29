@@ -428,8 +428,12 @@ GBD-methodology burden calculations
 
 - [`daly_add_rr_mappings()`](https://saketlab.github.io/anumaan/reference/daly_add_rr_mappings.md)
   : Add RR Pathogen and Drug Class Mappings
+- [`daly_assign_mortality_rr_to_profiles()`](https://saketlab.github.io/anumaan/reference/daly_assign_mortality_rr_to_profiles.md)
+  : Assign the Relative Risk of Death to Resistance Profiles
 - [`daly_assign_rr_to_profiles()`](https://saketlab.github.io/anumaan/reference/daly_assign_rr_to_profiles.md)
   : Assign Per-Class LOS RR to Resistance Profiles (Max Rule)
+- [`daly_calc_base_yll()`](https://saketlab.github.io/anumaan/reference/daly_calc_base_yll.md)
+  : Calculate the Baseline YLL by Syndrome and Hospital
 - [`daly_calc_case_fatality()`](https://saketlab.github.io/anumaan/reference/daly_calc_case_fatality.md)
   : Calculate case fatality ratio by syndrome and pathogen (CFR\_{Lk})
 - [`daly_calc_cr_l()`](https://saketlab.github.io/anumaan/reference/daly_calc_cr_l.md)
@@ -446,14 +450,14 @@ GBD-methodology burden calculations
 - [`daly_calc_paf_los()`](https://saketlab.github.io/anumaan/reference/daly_calc_paf_los.md)
   : Compute PAF for length of stay per resistance profile
 - [`daly_calc_paf_mortality()`](https://saketlab.github.io/anumaan/reference/daly_calc_paf_mortality.md)
-  : Compute Mortality Population Attributable Fraction per Resistance
-  Profile
+  : Compute the Mortality Population Attributable Fraction per
+  Resistance Profile
 - [`daly_calc_pathogen_fraction_fatal()`](https://saketlab.github.io/anumaan/reference/daly_calc_pathogen_fraction_fatal.md)
   : Calculate fatal pathogen distribution (P\_{Lk})
 - [`daly_calc_pathogen_fraction_nonfatal()`](https://saketlab.github.io/anumaan/reference/daly_calc_pathogen_fraction_nonfatal.md)
   : Calculate non-fatal pathogen distribution (P'\_{Lk})
 - [`daly_calc_resistance_prevalence_fatal()`](https://saketlab.github.io/anumaan/reference/daly_calc_resistance_prevalence_fatal.md)
-  : Calculate Fatal Resistance Prevalence (R_k)
+  : Calculate the Fraction of Deaths Associated with Resistance
 - [`daly_calc_syndrome_fraction()`](https://saketlab.github.io/anumaan/reference/daly_calc_syndrome_fraction.md)
   : Calculate Infectious Syndrome Fraction (M_LJ)
 - [`daly_calc_yld_associated()`](https://saketlab.github.io/anumaan/reference/daly_calc_yld_associated.md)
@@ -461,11 +465,13 @@ GBD-methodology burden calculations
 - [`daly_calc_yld_attributable()`](https://saketlab.github.io/anumaan/reference/daly_calc_yld_attributable.md)
   : Compute YLD Attributable to Resistance (Direct, Profile-Specific)
 - [`daly_calc_yll_associated()`](https://saketlab.github.io/anumaan/reference/daly_calc_yll_associated.md)
-  : Compute YLL Associated with AMR (Patient-Level, Facility-Direct)
+  : Compute YLL Associated with Resistance
 - [`daly_calc_yll_attributable()`](https://saketlab.github.io/anumaan/reference/daly_calc_yll_attributable.md)
-  : Compute YLL Attributable to AMR
+  : Compute YLL Attributable to Resistance
 - [`daly_compute_patient_los()`](https://saketlab.github.io/anumaan/reference/daly_compute_patient_los.md)
   : Compute Patient-Level Length of Stay
+- [`daly_count_fatal_cases()`](https://saketlab.github.io/anumaan/reference/daly_count_fatal_cases.md)
+  : Count Fatal Cases by Syndrome and Hospital
 - [`daly_count_non_fatal_incident_cases()`](https://saketlab.github.io/anumaan/reference/daly_count_non_fatal_incident_cases.md)
   : Count Non-Fatal Incident Cases by Syndrome and Hospital
 - [`daly_derive_hai_cai_for_mortality()`](https://saketlab.github.io/anumaan/reference/daly_derive_hai_cai_for_mortality.md)
@@ -480,7 +486,7 @@ GBD-methodology burden calculations
   : Estimate Per-Class LOS Relative Risk via Parametric Distribution
   Fitting
 - [`daly_fit_mortality_rr()`](https://saketlab.github.io/anumaan/reference/daly_fit_mortality_rr.md)
-  : Fit mortality model and derive adjusted relative risk of death
+  : Fit the Relative Risk of Death with a Logistic Regression
 - [`daly_get_top_pathogens()`](https://saketlab.github.io/anumaan/reference/daly_get_top_pathogens.md)
   : Identify top N pathogens by occurrence
 - [`daly_load_rr_reference()`](https://saketlab.github.io/anumaan/reference/daly_load_rr_reference.md)
