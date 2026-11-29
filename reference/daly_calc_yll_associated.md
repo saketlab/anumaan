@@ -19,7 +19,8 @@ daly_calc_yll_associated(
   mort_draws = NULL,
   profile_draws = NULL,
   conf_level = 0.95,
-  by_profile = FALSE
+  by_profile = FALSE,
+  return_draws = FALSE
 )
 ```
 
@@ -75,6 +76,13 @@ daly_calc_yll_associated(
 - by_profile:
 
   Logical. Also return YLL per resistant profile.
+
+- return_draws:
+
+  Logical. Also return `draws`: a matrix of the YLL of every paired
+  draw, one row per row of `total` and one column per draw (column b
+  uses mortality draw b and profile draw b). Needs `mort_draws`. Used by
+  [`daly_calc_daly()`](https://saketlab.github.io/anumaan/reference/daly_calc_daly.md).
 
 ## Value
 

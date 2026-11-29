@@ -25,7 +25,8 @@ daly_calc_yld_associated(
   los_draws = NULL,
   profile_draws = NULL,
   conf_level = 0.95,
-  by_profile = FALSE
+  by_profile = FALSE,
+  return_draws = FALSE
 )
 ```
 
@@ -133,6 +134,15 @@ daly_calc_yld_associated(
 - by_profile:
 
   Logical. Also return YLD per resistant profile. Default `FALSE`.
+
+- return_draws:
+
+  Logical. Also return the YLD of every paired draw (needs `los_draws`):
+  the result is then a list with `total`, `draws` (a matrix, one row per
+  row of `total` and one column per draw; column b uses LOS draw b and
+  profile draw b) and, with `by_profile`, `by_profile`. Used by
+  [`daly_calc_daly()`](https://saketlab.github.io/anumaan/reference/daly_calc_daly.md).
+  Default `FALSE`.
 
 ## Value
 

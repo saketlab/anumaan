@@ -1,5 +1,22 @@
 # Changelog
 
+## anumaan 0.1.0.9050
+
+- New
+  [`daly_calc_daly()`](https://saketlab.github.io/anumaan/reference/daly_calc_daly.md)
+  adds YLL and YLD into DALYs associated with and attributable to
+  resistance per group (e.g. hospital x syndrome x pathogen). A group
+  with only YLL or only YLD counts the missing side as 0. With the YLD
+  and YLL draws it adds them draw by draw and returns percentile
+  intervals.
+- [`daly_calc_yld_associated()`](https://saketlab.github.io/anumaan/reference/daly_calc_yld_associated.md),
+  [`daly_calc_yld_attributable()`](https://saketlab.github.io/anumaan/reference/daly_calc_yld_attributable.md),
+  [`daly_calc_yll_associated()`](https://saketlab.github.io/anumaan/reference/daly_calc_yll_associated.md)
+  and
+  [`daly_calc_yll_attributable()`](https://saketlab.github.io/anumaan/reference/daly_calc_yll_attributable.md)
+  gain `return_draws`: with `TRUE` the result also holds `draws`, a
+  matrix with one row per row of `total` and one column per paired draw.
+
 ## anumaan 0.1.0.9049
 
 - [`daly_fit_mortality_rr()`](https://saketlab.github.io/anumaan/reference/daly_fit_mortality_rr.md)

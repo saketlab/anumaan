@@ -29,7 +29,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">anumaan</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.0.9049</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.0.9050</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -68,6 +68,12 @@
       <small>Source: <a href="https://github.com/saketlab/anumaan/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.1.0.9050" id="anumaan-0109050">anumaan 0.1.0.9050<a class="anchor" aria-label="anchor" href="#anumaan-0109050"></a></h2>
+<ul><li>New <code><a href="../reference/daly_calc_daly.html">daly_calc_daly()</a></code> adds YLL and YLD into DALYs associated with and attributable to resistance per group (e.g. hospital x syndrome x pathogen). A group with only YLL or only YLD counts the missing side as 0. With the YLD and YLL draws it adds them draw by draw and returns percentile intervals.</li>
+<li>
+<code><a href="../reference/daly_calc_yld_associated.html">daly_calc_yld_associated()</a></code>, <code><a href="../reference/daly_calc_yld_attributable.html">daly_calc_yld_attributable()</a></code>, <code><a href="../reference/daly_calc_yll_associated.html">daly_calc_yll_associated()</a></code> and <code><a href="../reference/daly_calc_yll_attributable.html">daly_calc_yll_attributable()</a></code> gain <code>return_draws</code>: with <code>TRUE</code> the result also holds <code>draws</code>, a matrix with one row per row of <code>total</code> and one column per paired draw.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.1.0.9049" id="anumaan-0109049">anumaan 0.1.0.9049<a class="anchor" aria-label="anchor" href="#anumaan-0109049"></a></h2>
 <ul><li>

@@ -31,7 +31,7 @@ equation:"><meta property="og:image" content="https://saketlab.github.io/anumaan
 
     <a class="navbar-brand me-2" href="../index.html">anumaan</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.0.9049</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.0.9050</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -97,7 +97,8 @@ equation:</p>
 <span>  los_draws <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  profile_draws <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  conf_level <span class="op">=</span> <span class="fl">0.95</span>,</span>
-<span>  by_profile <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span>  by_profile <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  return_draws <span class="op">=</span> <span class="cn">FALSE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -216,6 +217,15 @@ only (<code>uncertainty_sources = "LOS only"</code>).</p></dd>
 <dt id="arg-by-profile">by_profile<a class="anchor" aria-label="anchor" href="#arg-by-profile"></a></dt>
 <dd><p>Logical. Also return YLD per resistant profile. Default
 <code>FALSE</code>.</p></dd>
+
+
+<dt id="arg-return-draws">return_draws<a class="anchor" aria-label="anchor" href="#arg-return-draws"></a></dt>
+<dd><p>Logical. Also return the YLD of every paired draw
+(needs <code>los_draws</code>): the result is then a list with <code>total</code>,
+<code>draws</code> (a matrix, one row per row of <code>total</code> and one column
+per draw; column b uses LOS draw b and profile draw b) and, with
+<code>by_profile</code>, <code>by_profile</code>. Used by <code><a href="daly_calc_daly.html">daly_calc_daly()</a></code>.
+Default <code>FALSE</code>.</p></dd>
 
 </dl></div>
     <div class="section level2">

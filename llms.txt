@@ -464,6 +464,8 @@ GBD-methodology burden calculations
   : Calculate case fatality ratio by syndrome and pathogen (CFR\_{Lk})
 - [`daly_calc_cr_l()`](https://saketlab.github.io/anumaan/reference/daly_calc_cr_l.md)
   : Calculate the CFR adjustment factor (CR_L)
+- [`daly_calc_daly()`](https://saketlab.github.io/anumaan/reference/daly_calc_daly.md)
+  : Combine YLL and YLD into DALYs
 - [`daly_calc_deaths_by_cause()`](https://saketlab.github.io/anumaan/reference/daly_calc_deaths_by_cause.md)
   : Calculate Deaths by Underlying Cause (D_J)
 - [`daly_calc_deaths_by_syndrome()`](https://saketlab.github.io/anumaan/reference/daly_calc_deaths_by_syndrome.md)
