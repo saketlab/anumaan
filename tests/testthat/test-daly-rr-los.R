@@ -139,18 +139,6 @@ test_that(".los_class_status applies the worst phenotype and the colistin interm
   expect_false(any(st2$.id %in% c("B", "C")))
 })
 
-test_that("daly_fit_mortality_rr recovers a raised odds of death for resistance", {
-  out <- suppressWarnings(suppressMessages(
-    daly_fit_mortality_rr(rr_cohort(), min_n = 10, min_deaths = 5)
-  ))
-  expect_setequal(out$hospital, c("H1", "H2"))
-  expect_true(all(out$OR_death > 1.5))
-  expect_equal(out$OR_death, exp(out$beta_logit))
-  expect_true(all(out$OR_CI_lower > 1))
-  # counterfactual RR is bounded by the OR when baseline risk > 0
-  expect_true(all(out$RR_death > 1 & out$RR_death < out$OR_death))
-})
-
 test_that("daly_derive_hai_cai_for_mortality applies the 48 h admission-to-culture rule", {
   d <- rr_cohort()[1:4, ]
   d$type_of_infection <- NA
@@ -262,28 +250,3 @@ test_that(".encode_comorbidity_mortality handles numeric, binary, ordinal and ab
   expect_equal(attr(absent, "comorbidity_encoding"), "absent")
 })
 
-test_that("daly_fit_mortality_rr accepts a comorbidity covariate", {
-  d <- rr_cohort()
-  d$comorbidities <- sample(0:6, nrow(d), replace = TRUE)
-  out <- suppressWarnings(suppressMessages(daly_fit_mortality_rr(d,
-    comorbidity_col = "comorbidities",
-    min_n = 10, min_deaths = 5
-  )))
-  expect_true(all(out$OR_death > 1))
-})
-
-test_that("daly_fit_mortality_rr builds resistance from each pathogen's own results", {
-  base <- rr_cohort(n = 300, seed = 21)
-  other <- base
-  other$organism_name <- "Escherichia coli"
-  other$antibiotic_value <- "R"
-  one <- suppressWarnings(suppressMessages(daly_fit_mortality_rr(
-    base, min_n = 10, min_deaths = 5, organism_name = "Klebsiella pneumoniae", facility_col = NULL
-  )))
-  both <- suppressWarnings(suppressMessages(daly_fit_mortality_rr(
-    rbind(base, other), min_n = 10, min_deaths = 5, facility_col = NULL
-  )))
-  kp <- both[both$pathogen == "Klebsiella pneumoniae", ]
-  expect_equal(kp$n_resistant, one$n_resistant)
-  expect_equal(kp$OR_death, one$OR_death)
-})

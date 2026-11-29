@@ -2,75 +2,73 @@
 % Please edit documentation in R/daly_yll.R
 \name{daly_calc_paf_mortality}
 \alias{daly_calc_paf_mortality}
-\title{Compute Mortality Population Attributable Fraction per Resistance Profile}
+\title{Compute the Mortality Population Attributable Fraction per Resistance Profile}
 \usage{
 daly_calc_paf_mortality(
   profiles_with_rr,
   probability_col = "probability",
-  rr_profile_col = "RR_LOS_profile",
-  profile_col = "profile"
+  rr_profile_col = "RR_death_profile",
+  profile_col = "profile",
+  hospital_col = "hospital"
 )
 }
 \arguments{
-\item{profiles_with_rr}{Named list from \code{assign_rr_to_profiles()}
-called with \code{rr_col = "OR_death"}.  Each element is a profile
-data frame for one pathogen.}
+\item{profiles_with_rr}{Named list (one data frame per pathogen) from
+\code{daly_assign_mortality_rr_to_profiles()}.}
 
-\item{probability_col}{Character.  Profile probability column name.
+\item{probability_col}{Character. Profile probability (R') column.
 Default \code{"probability"}.}
 
-\item{rr_profile_col}{Character.  Profile-level OR column as produced by
-\code{assign_rr_to_profiles()}.  Default \code{"RR_LOS_profile"}.}
+\item{rr_profile_col}{Character. Profile-level RR column. Default
+\code{"RR_death_profile"}.}
 
-\item{profile_col}{Character.  Profile label column.
-Default \code{"profile"}.}
+\item{profile_col}{Character. Profile label column. Default
+\code{"profile"}.}
+
+\item{hospital_col}{Character or \code{NULL}. Hospital column used to
+group profiles. Default \code{"hospital"}.}
 }
 \value{
 Named list (one entry per pathogen) containing:
   \itemize{
-    \item \code{per_profile}: profile data frame augmented with
-      \code{numerator_mort} (= \eqn{R'_{K\delta}(\text{OR}_{K\delta}-1)}),
-      \code{PAF_mortality} (= numerator / denominator), and
-      \code{denominator_mort} (= \eqn{1 + \sum_\delta} numerator).
-    \item \code{PAF_k_mort}: overall mortality PAF for pathogen k.
-    \item \code{denominator_mort}: shared denominator \eqn{E[\text{OR}_k]}.
+    \item \code{per_profile}: the profiles with \code{numerator_mort}
+      (\eqn{R'(RR - 1)}), \code{denominator_mort} (the group's
+      \eqn{1 + \sum R'(RR - 1)}) and \code{PAF_mortality}.
+    \item \code{by_hospital}: one row per hospital with
+      \code{sum_probability}, \code{denominator_mort} and
+      \code{PAF_k_mort}.
+    \item \code{PAF_k_mort}, \code{denominator_mort}: the values for a
+      single group; \code{NA} when there are several hospitals (use
+      \code{by_hospital}).
   }
 }
 \description{
-Computes PAF_kd_mortality for each pathogen k and resistance profile delta
-using the GBD multi-exposure Levin formula, substituting the mortality
-odds ratio (OR_death) from \code{fit_mortality_rr_logistic()} in place of
-the LOS relative risk used by \code{compute_paf_los()}:
+Multi-category Levin formula with the relative risk of death of each
+profile's dominant class, per hospital:
 }
 \details{
-\deqn{\text{PAF}_{kd,\text{mort}} =
-  \frac{R'_{K\delta}\,(\text{OR}_{K\delta} - 1)}
-       {1 + \sum_\delta R'_{K\delta}\,(\text{OR}_{K\delta} - 1)}}
+\deqn{\text{PAF}_{h,k,\delta} =
+  \frac{R'_{h,k,\delta}\,(RR_{h,k,d^*(\delta)} - 1)}
+       {1 + \sum_{\delta'} R'_{h,k,\delta'}\,(RR_{h,k,d^*(\delta')} - 1)},
+  \qquad
+  \text{MortPAF}_{h,k} = \sum_\delta \text{PAF}_{h,k,\delta}}
 
-The all-susceptible profile carries OR = 1 and contributes 0.
-The denominator equals
-\eqn{E[\text{OR}_k] = \sum_\delta R'_{K\delta} \cdot \text{OR}_{K\delta}},
-numerically identical to the denominator produced by \code{compute_paf_los()}.
+where \eqn{R'_{h,k,\delta}} is the share of profile \eqn{\delta} among
+pathogen k's infections in hospital h (summing to 1 within the hospital)
+and \eqn{RR_{h,k,d^*(\delta)}} the relative risk of death of its dominant
+class. The all-susceptible profile has RR = 1 and contributes 0.
+\code{MortPAF} is the fraction of pathogen k's deaths in hospital h that
+would not have occurred had every infection been susceptible.
 
-Overall mortality PAF for pathogen k:
-
-\deqn{\text{PAF}_{k,\text{mort}} = \sum_\delta \text{PAF}_{kd,\text{mort}}
-  = \frac{\sum_\delta R'_{K\delta}(\text{OR}_{K\delta}-1)}
-         {1 + \sum_\delta R'_{K\delta}(\text{OR}_{K\delta}-1)}}
+Profiles are grouped by \code{hospital_col}; without that column (or when
+it is entirely missing) all rows of a pathogen form one group. The
+probabilities of each group should sum to 1; a group that does not is
+reported in a warning and used as given.
 
 \strong{Usage pipeline:}
 \preformatted{
-  # 1. Fit mortality OR per class
-  mort_or <- fit_mortality_rr_logistic(data, ...)
-
-  # 2. Assign OR to profiles via max rule (rr_col = "OR_death")
-  profiles_with_or <- assign_rr_to_profiles(
-      profiles_output,
-      rr_table = mort_or,
-      rr_col   = "OR_death"
-  )
-
-  # 3. Compute per-profile and overall mortality PAF
-  paf_mort <- daly_calc_paf_mortality(profiles_with_or)
+  mort <- daly_fit_mortality_rr(data, ...)
+  prof <- daly_assign_mortality_rr_to_profiles(burden_table, mort)
+  paf  <- daly_calc_paf_mortality(prof)
 }
 }

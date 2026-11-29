@@ -43,20 +43,20 @@ to count admissions.}
 
 \item{pathogen_col}{Character. Pathogen (organism) column (k).}
 
-\item{outcome_col}{Character. Final patient outcome column.}
+\item{outcome_col}{Character. Final outcome column.}
 
 \item{discharged_value}{Character. Value of \code{outcome_col} indicating a
 non-fatal (discharged) outcome. Default \code{"Discharged"}.}
 
 \item{glass_ref}{Character vector of valid pathogen names, or a data
 frame with columns \code{specimen} and \code{pathogen}. Applied to
-polymicrobial patients only. When \code{specimen_name} is \code{NULL} and
-\code{glass_ref} is a data frame, all pathogens in the reference are used
-regardless of specimen. \code{NULL} skips GLASS filtering.}
+polymicrobial rows only. When \code{specimen_name} is \code{NULL} and
+\code{glass_ref} is a data frame, all pathogens in the reference are used.
+\code{NULL} skips GLASS filtering.}
 
 \item{facility_col}{Character or NULL. Facility identifier column. When
 provided without \code{facility_name}, returns both facility-level and
-pooled P_LK.}
+pooled fractions.}
 
 \item{facility_name}{Character or NULL. Restricts to a single facility.}
 

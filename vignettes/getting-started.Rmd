@@ -229,10 +229,15 @@ deaths, that would not have occurred had every infection been susceptible
 
 ### Years of life lost
 
-`daly_calc_yll_associated()` sums the remaining life expectancy, by age bin
-and sex, of patients who died with the infection.
-`daly_calc_yll_attributable()` multiplies that by the mortality PAF to give
-the share due to resistance.
+`daly_count_fatal_cases()` counts the deaths of each syndrome per hospital
+and `daly_calc_base_yll()` turns them into baseline YLL, using the remaining
+life expectancy of each age bin (and, optionally, sex).
+`daly_calc_pathogen_fraction_fatal()` splits the baseline YLL by pathogen.
+`daly_calc_yll_associated()` keeps the share of deaths that had a resistant
+infection, and `daly_calc_yll_attributable()` the share that would not have
+occurred had every infection been susceptible (the mortality PAF), both from
+the relative risk of death of each resistance profile
+(`daly_fit_mortality_rr()`, `daly_assign_mortality_rr_to_profiles()`).
 
 ### Years lived with disability
 

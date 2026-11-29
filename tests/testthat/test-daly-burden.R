@@ -112,50 +112,73 @@ test_that("daly_calc_incidence_from_cfr divides deaths by the pathogen-weighted 
 
 test_that("PAF mortality and fatal resistance prevalence match the closed-form expressions", {
   pr <- list(K = data.frame(profile = c("S", "R"), probability = c(0.6, 0.4), RR_LOS_profile = c(1, 2)))
-  paf <- suppressMessages(daly_calc_paf_mortality(pr))
+  paf <- suppressMessages(daly_calc_paf_mortality(pr, rr_profile_col = "RR_LOS_profile"))
   expect_equal(paf$K$PAF_k_mort, round(0.4 / 1.4, 6))
   expect_equal(paf$K$denominator_mort, 1.4)
 
-  prev <- suppressMessages(daly_calc_resistance_prevalence_fatal(pr))
-  expect_equal(prev$K$E_OR_k, 1.4)
+  prev <- suppressMessages(daly_calc_resistance_prevalence_fatal(pr, rr_profile_col = "RR_LOS_profile"))
+  expect_equal(prev$K$denominator_assoc, 1.4)
   expect_equal(prev$K$R_k, round(0.8 / 1.4, 6))
 
   bad <- list(K = data.frame(profile = "S", probability = 1, RR_LOS_profile = -1))
-  expect_warning(out <- suppressMessages(daly_calc_paf_mortality(bad)), "denominator")
+  expect_warning(out <- suppressMessages(daly_calc_paf_mortality(bad, rr_profile_col = "RR_LOS_profile")), "denominator")
   expect_length(out, 0L)
 })
 
-test_that("YLL associated uses bundled life expectancy and YLL attributable applies PAF", {
-  cohort <- data.frame(
-    patient_id = sprintf("P%02d", 1:6),
-    final_outcome = c("Death", "Death", "Discharged", "Death", "Discharged", "Death"),
-    organism_name = rep(c("Escherichia coli", "Klebsiella pneumoniae"), 3),
-    age_bin = c("40-45", "60-65", "20-25", "0-1", "70-75", "85+"),
-    sex = c("Male", "Female", "Male", "Female", "Male", "Female")
-  )
-  yll <- suppressMessages(daly_calc_yll_associated(cohort,
-    outcome_col = "final_outcome", pathogen_col = "organism_name",
-    patient_col = "patient_id", age_bin_col = "age_bin", sex_col = "sex"
+test_that("YLL associated / attributable apply the fraction and MortPAF per hospital", {
+  prof <- list("K" = data.frame(
+    hospital = c("H1", "H1", "H1", "H2", "H2"),
+    profile = c("RR", "RS", "SS", "RR", "SS"),
+    probability = c(0.5, 0.2, 0.3, 0.6, 0.4),
+    dominant_class = c("C1", "C1", "all_susceptible", "C2", "all_susceptible"),
+    RR_death_profile = c(1.5, 1.5, 1, 2, 1),
+    mort_level = c("hospital", "hospital", NA, "hospital", NA)
   ))
-  # only the four deaths contribute; YLL = sex-specific life expectancy at death
-  # (inst/extdata/life_expectancy_all.csv: Female 0-1 = 72.5, Female 85+ = 6.4)
-  pd <- yll$patient_data
-  expect_setequal(pd$patient_id, c("P01", "P02", "P04", "P06"))
-  expect_equal(pd$yll_contribution[pd$patient_id == "P04"], 72.5)
-  expect_equal(pd$yll_contribution[pd$patient_id == "P06"], 6.4)
-  expect_equal(yll$total, sum(pd$yll_contribution))
-  expect_equal(sum(yll$per_pathogen$n_patients), 4L)
+  tbl <- data.frame(
+    hospital = c("H1", "H1", "H2"), syndrome = c("BSI", "LRI", "BSI"), pathogen = "K",
+    P_Lk_fatal = c(0.4, 0.5, 0.25), base_YLL_h_L = c(100, 60, 80)
+  )
+  a <- suppressMessages(daly_calc_yll_associated(prof, tbl, facility_col = "hospital", by_profile = TRUE))
+  b <- suppressMessages(daly_calc_yll_attributable(prof, tbl, facility_col = "hospital"))
+  # H1: sum R'RR = 0.7 x 1.5 = 1.05; denominator 0.3 + 1.05 = 1.35
+  f1 <- 1.05 / 1.35; p1 <- 0.7 * 0.5 / 1.35
+  f2 <- 1.2 / (0.4 + 1.2); p2 <- 0.6 / 1.6
+  expect_equal(a$total$Fraction_assoc, c(f1, f1, f2))
+  expect_equal(a$total$YLL_associated, c(100 * 0.4, 60 * 0.5, 80 * 0.25) * c(f1, f1, f2))
+  expect_equal(b$total$MortPAF, c(p1, p1, p2))
+  expect_equal(b$total$MortPAF[1], (0.7 * 0.5) / (1 + 0.7 * 0.5)) # Levin form
+  expect_true(all(b$total$YLL_attributable <= a$total$YLL_associated))
+  # summed over syndromes per hospital x pathogen
+  bp <- a$by_pathogen
+  expect_equal(bp$YLL_associated[bp$hospital == "H1"], (40 + 30) * f1)
+  # profile rows sum to the row total
+  pr <- a$by_profile
+  expect_equal(sum(pr$YLL_associated[pr$hospital == "H1" & pr$syndrome == "BSI"]), a$total$YLL_associated[1])
+})
 
-  paf_mort <- list(
-    "Escherichia coli" = list(PAF_k_mort = 0.2),
-    "Klebsiella pneumoniae" = list(PAF_k_mort = 0.5)
-  )
-  attr <- suppressMessages(daly_calc_yll_attributable(yll$patient_data, paf_mort,
-    pathogen_col = "organism_name", patient_col = "patient_id", age_bin_col = "age_bin"
+test_that("YLL intervals pair mortality draws with profile draws", {
+  prof <- list("K" = data.frame(
+    hospital = "H1", profile = c("R", "S"), probability = c(0.6, 0.4),
+    dominant_class = c("C1", "all_susceptible"), RR_death_profile = c(1.5, 1),
+    mort_level = c("hospital", NA)
   ))
-  pd <- attr$patient_data
-  expected <- pd$yll_contribution * ifelse(pd$organism_name == "Escherichia coli", 0.2, 0.5)
-  expect_equal(pd$YLL_attributable_contribution, expected)
+  tbl <- data.frame(hospital = "H1", pathogen = "K", P_Lk_fatal = 0.5, base_YLL_h_L = 100)
+  set.seed(1)
+  rr_b <- 1.5 * exp(rnorm(200, 0, 0.05))
+  md <- list("K | C1" = list(RR_death = matrix(rr_b, ncol = 1, dimnames = list(NULL, "H1")),
+                             RR_death_all = rr_b))
+  pdraw <- data.frame(pathogen = "K", hospital = "H1", profile = rep(c("R", "S"), each = 200),
+                      draw = rep(1:200, 2), probability = c(rep(0.6, 200), rep(0.4, 200)))
+  a <- suppressMessages(daly_calc_yll_associated(prof, tbl, facility_col = "hospital",
+                                                 mort_draws = md, profile_draws = pdraw))$total
+  y <- 50 * (0.6 * rr_b) / (0.4 + 0.6 * rr_b)
+  expect_equal(a$YLL_associated_lower, unname(quantile(y, 0.025)))
+  expect_equal(a$YLL_associated_upper, unname(quantile(y, 0.975)))
+  expect_equal(a$uncertainty_sources, "RR + profile")
+  expect_equal(a$n_draws, 200L)
+  r <- suppressMessages(daly_calc_yll_attributable(prof, tbl, facility_col = "hospital", mort_draws = md))$total
+  expect_equal(r$uncertainty_sources, "RR only")
+  expect_true(r$YLL_attributable_lower < r$YLL_attributable && r$YLL_attributable < r$YLL_attributable_upper)
 })
 
 test_that("daly_calc_pathogen_fraction_nonfatal weights discharged patients only", {
@@ -245,4 +268,78 @@ test_that("daly_calc_pathogen_fraction_nonfatal counts polymicrobial cases fully
   g1 <- g$facility_level[g$facility_level$hosp == "H1", ]
   expect_false("Acin" %in% g1$organism)
   expect_equal(setNames(g1$N_NF_hLK, g1$organism)[c("Kleb", "Ecoli")], c(Kleb = 2, Ecoli = 2))
+})
+
+test_that("daly_count_fatal_cases counts distinct fatal admissions per hospital x syndrome", {
+  adm <- data.frame(
+    readmission_id = c("A1", "A1", "A2", "A3", "A4", "A5", "A6"),
+    hospital = c("H1", "H1", "H1", "H1", "H2", "H2", "H2"),
+    syndrome = c("BSI", "BSI", "BSI", "UTI", "bsi", "", "UTI"),
+    outcome = c("Death", "Death", "Discharged", "Death", "Death", "Death", "LAMA")
+  )
+  expect_message(
+    out <- daly_count_fatal_cases(adm, "syndrome", NULL, "readmission_id", "outcome", facility_col = "hospital"),
+    "1 fatal admission\\(s\\) have no syndrome"
+  )
+  out <- out[order(out$hospital, tolower(out$syndrome)), ]
+  expect_equal(out$D_h_L, c(1L, 1L, 1L)) # H1 BSI (A1 once), H1 UTI, H2 BSI
+  expect_equal(tolower(out$syndrome), c("bsi", "uti", "bsi"))
+})
+
+test_that("daly_calc_pathogen_fraction_fatal counts deaths fully or split, denominator = D_h_L", {
+  d <- data.frame(
+    adm = c("A1", "A2", "A2", "A3", "A4", "A5"),
+    hosp = c("H1", "H1", "H1", "H1", "H1", "H2"),
+    syndrome = "BSI",
+    organism = c("Kleb", "Kleb", "Ecoli", "Ecoli", "", "Kleb"),
+    outcome = c("Death", "Death", "Death", "Discharged", "Death", "Death")
+  )
+  args <- list(d, syndrome_col = "syndrome", syndrome_name = "BSI", patient_col = "adm",
+               pathogen_col = "organism", outcome_col = "outcome", facility_col = "hosp")
+  full <- suppressMessages(do.call(daly_calc_pathogen_fraction_fatal, args))
+  h1 <- full$facility_level[full$facility_level$hosp == "H1", ]
+  # H1 deaths: A1, A2 (Kleb + Ecoli), A4 (no organism) -> 3
+  expect_true(all(h1$N_F_hL == 3))
+  expect_equal(setNames(h1$N_F_hLK, h1$organism)[c("Kleb", "Ecoli")], c(Kleb = 2, Ecoli = 1))
+  expect_equal(sum(h1$P_Lk_fatal), 1)
+  dhl <- suppressMessages(daly_count_fatal_cases(d, "syndrome", "BSI", "adm", "outcome", facility_col = "hosp"))
+  expect_equal(h1$N_F_hL[1], dhl$D_h_L[dhl$hosp == "H1"])
+  expect_equal(full$P_Lk_fatal$N_F_L[1], 4) # pooled: H1 3 + H2 1
+  split <- suppressMessages(do.call(daly_calc_pathogen_fraction_fatal, c(args, polymicrobial_weight = "split")))
+  s1 <- split$facility_level[split$facility_level$hosp == "H1", ]
+  expect_equal(setNames(s1$N_F_hLK, s1$organism)[c("Kleb", "Ecoli")], c(Kleb = 1.5, Ecoli = 0.5))
+  expect_equal(sum(s1$P_Lk_fatal), 1)
+})
+
+test_that("daly_calc_base_yll spreads missing ages and sums age and sex strata to the total", {
+  d <- data.frame(
+    adm = c("A1", "A2", "A3", "A4", "A5", "A6", "A6"),
+    hosp = c("H1", "H1", "H1", "H1", "H1", "H2", "H2"),
+    syndrome = "BSI",
+    outcome = c("Death", "Death", "Death", "Discharged", "Death", "Death", "Death"),
+    age_bin = c("40-45", "60-65", "60-65", "20-25", NA, "<1", "<1"),
+    sex = c("Male", "Female", "Male", "Male", "Female", "Female", "Female")
+  )
+  le <- daly_load_life_expectancy(system.file("extdata", "life_expectancy_all.csv", package = "anumaan"))
+  e <- function(s, a) le$life_expectancy[le$sex == s & le$age_bin == a]
+  r <- suppressMessages(daly_calc_base_yll(d, "syndrome", NULL, "adm", "outcome",
+    age_bin_col = "age_bin", facility_col = "hosp"))
+  t1 <- r$total[r$total$hosp == "H1", ]
+  expect_equal(t1$D_h_L, 4L)
+  expect_equal(t1$n_age_missing, 1L)
+  # 3 deaths with a known age, scaled to the 4 deaths
+  expect_equal(t1$base_YLL_h_L, 4 / 3 * (e("Combined", "40-45") + 2 * e("Combined", "60-65")))
+  expect_equal(r$total$base_YLL_h_L[r$total$hosp == "H2"], e("Combined", "0-1")) # "<1" -> "0-1", A6 once
+  expect_equal(sum(r$by_age$base_YLL), sum(r$total$base_YLL_h_L))
+  expect_equal(sum(r$by_age$D_x[r$by_age$hosp == "H1"]), 4)
+
+  s <- suppressMessages(daly_calc_base_yll(d, "syndrome", NULL, "adm", "outcome",
+    age_bin_col = "age_bin", facility_col = "hosp", sex_col = "sex", by_sex = TRUE))
+  expect_equal(s$total$base_YLL_h_L[s$total$hosp == "H1"],
+               4 / 3 * (e("Male", "40-45") + e("Female", "60-65") + e("Male", "60-65")))
+  expect_equal(sum(s$by_sex$base_YLL), sum(s$total$base_YLL_h_L))
+  expect_equal(sum(s$by_age$base_YLL), sum(s$total$base_YLL_h_L))
+  expect_equal(sum(s$by_age_sex$base_YLL), sum(s$total$base_YLL_h_L))
+  expect_error(daly_calc_base_yll(d, "syndrome", NULL, "adm", "outcome", age_bin_col = "age_bin", by_sex = TRUE),
+               "sex_col")
 })

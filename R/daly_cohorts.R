@@ -740,6 +740,71 @@ daly_count_non_fatal_incident_cases <- function(data,
                                                 discharged_value = "Discharged",
                                                 facility_col = NULL,
                                                 facility_name = NULL) {
+  .count_admissions_by_syndrome(
+    data, syndrome_col, syndrome_name, admission_col, outcome_col,
+    outcome_value = discharged_value, facility_col = facility_col,
+    facility_name = facility_name, count_col = "I_h_L", label = "discharged",
+    title = "Non-fatal incident cases"
+  )
+}
+
+# Count fatal cases by syndrome and hospital (direct count)
+#' Count Fatal Cases by Syndrome and Hospital
+#'
+#' Counts the deaths from an infectious syndrome L at each hospital h,
+#' \eqn{D_{h,L}}: the number of distinct admissions with syndrome L whose
+#' final outcome is death. This is the direct count used for the baseline
+#' YLL (see \code{daly_calc_base_yll()}); it is the fatal counterpart of
+#' \code{daly_count_non_fatal_incident_cases()} and follows the same rules.
+#'
+#' Each admission is counted once per syndrome, however many isolates,
+#' pathogens or antibiotic rows it has. Admissions with a missing or blank
+#' syndrome are not counted under any syndrome; a message reports how many
+#' fatal admissions that excludes. A warning is raised if an admission
+#' carries more than one syndrome, because it is then counted under each.
+#'
+#' @inheritParams daly_count_non_fatal_incident_cases
+#' @param death_value Character. Value of \code{outcome_col} marking a death.
+#'   Default \code{"Death"}.
+#'
+#' @return Data frame with \code{facility_col} (when given),
+#'   \code{syndrome_col} and \code{D_h_L} (distinct fatal admissions, the
+#'   deaths \eqn{D_{h,L}}). Hospital x syndrome combinations with no death are
+#'   not listed.
+#' @seealso \code{\link{daly_count_non_fatal_incident_cases}},
+#'   \code{\link{daly_calc_base_yll}}
+#' @export
+#' @examples
+#' adm <- data.frame(
+#'   readmission_id = c("A1", "A1", "A2", "A3", "A4", "A5"),
+#'   hospital = c("H1", "H1", "H1", "H1", "H2", "H2"),
+#'   syndrome = c("BSI", "BSI", "BSI", "UTI", "BSI", ""),
+#'   outcome = c("Death", "Death", "Discharged", "Death", "Death", "Death")
+#' )
+#' daly_count_fatal_cases(adm, "syndrome", NULL, "readmission_id", "outcome",
+#'   facility_col = "hospital"
+#' )
+daly_count_fatal_cases <- function(data,
+                                   syndrome_col,
+                                   syndrome_name = NULL,
+                                   admission_col,
+                                   outcome_col,
+                                   death_value = "Death",
+                                   facility_col = NULL,
+                                   facility_name = NULL) {
+  .count_admissions_by_syndrome(
+    data, syndrome_col, syndrome_name, admission_col, outcome_col,
+    outcome_value = death_value, facility_col = facility_col,
+    facility_name = facility_name, count_col = "D_h_L", label = "fatal",
+    title = "Fatal cases"
+  )
+}
+
+# Distinct admissions with outcome `outcome_value` per (hospital x) syndrome,
+# returned in column `count_col`. Shared by the non-fatal and fatal counts.
+.count_admissions_by_syndrome <- function(data, syndrome_col, syndrome_name, admission_col,
+                                          outcome_col, outcome_value, facility_col = NULL,
+                                          facility_name = NULL, count_col, label, title) {
   # Input validation
   required_cols <- c(syndrome_col, admission_col, outcome_col, facility_col)
   missing_cols <- setdiff(required_cols, names(data))
@@ -753,11 +818,11 @@ daly_count_non_fatal_incident_cases <- function(data,
     stop("facility_col must be provided when facility_name is specified.")
   }
 
-  # Step 1: discharged (non-fatal) records only
-  df <- data[.name_key(data[[outcome_col]]) == .name_key(discharged_value) &
+  # Step 1: records with the requested outcome only
+  df <- data[.name_key(data[[outcome_col]]) %in% .name_key(outcome_value) &
     !is.na(data[[outcome_col]]), , drop = FALSE]
   if (nrow(df) == 0) {
-    warning(sprintf("No records where '%s' == '%s'.", outcome_col, discharged_value))
+    warning(sprintf("No records where '%s' == '%s'.", outcome_col, paste(outcome_value, collapse = "', '")))
     return(data.frame())
   }
 
@@ -765,7 +830,7 @@ daly_count_non_fatal_incident_cases <- function(data,
   if (!is.null(facility_name)) {
     df <- df[df[[facility_col]] == facility_name & !is.na(df[[facility_col]]), , drop = FALSE]
     if (nrow(df) == 0) {
-      stop(sprintf("No discharged records found for facility '%s'.", facility_name))
+      stop(sprintf("No %s records found for facility '%s'.", label, facility_name))
     }
   }
 
@@ -774,8 +839,8 @@ daly_count_non_fatal_incident_cases <- function(data,
   n_no_syn <- length(setdiff(unique(df[[admission_col]][no_syn]), unique(df[[admission_col]][!no_syn])))
   if (n_no_syn > 0) {
     message(sprintf(
-      "%d discharged admission(s) have no %s and are not counted under any syndrome.",
-      n_no_syn, syndrome_col
+      "%d %s admission(s) have no %s and are not counted under any syndrome.",
+      n_no_syn, label, syndrome_col
     ))
   }
   df <- df[!no_syn, , drop = FALSE]
@@ -785,8 +850,8 @@ daly_count_non_fatal_incident_cases <- function(data,
     df <- df[.name_key(df[[syndrome_col]]) %in% .name_key(syndrome_name), , drop = FALSE]
     if (nrow(df) == 0) {
       warning(sprintf(
-        "No discharged records found for syndrome(s): %s",
-        paste(syndrome_name, collapse = ", ")
+        "No %s records found for syndrome(s): %s",
+        label, paste(syndrome_name, collapse = ", ")
       ))
       return(data.frame())
     }
@@ -806,22 +871,23 @@ daly_count_non_fatal_incident_cases <- function(data,
     ))
   }
 
-  # Step 5: distinct discharged admissions per (hospital x) syndrome
+  # Step 5: distinct admissions per (hospital x) syndrome
   group_vars <- c(facility_col, ".syn_key")
   result <- df %>%
     dplyr::group_by(dplyr::across(dplyr::all_of(group_vars))) %>%
     dplyr::summarise(
       .syn_label = dplyr::first(as.character(.data[[syndrome_col]])),
-      I_h_L = dplyr::n_distinct(.data[[admission_col]]),
+      .n = dplyr::n_distinct(.data[[admission_col]]),
       .groups = "drop"
     ) %>%
     as.data.frame()
   result[[syndrome_col]] <- result$.syn_label
-  result <- result[, c(facility_col, syndrome_col, "I_h_L"), drop = FALSE]
+  result[[count_col]] <- result$.n
+  result <- result[, c(facility_col, syndrome_col, count_col), drop = FALSE]
 
   message(sprintf(
-    "Non-fatal incident cases: %d discharged admission(s) across %d syndrome(s)%s.",
-    sum(result$I_h_L),
+    "%s: %d %s admission(s) across %d syndrome(s)%s.",
+    title, sum(result[[count_col]]), label,
     dplyr::n_distinct(result[[syndrome_col]]),
     if (!is.null(facility_col)) sprintf(" and %d hospital(s)", dplyr::n_distinct(result[[facility_col]])) else ""
   ))
