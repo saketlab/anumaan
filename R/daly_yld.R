@@ -114,7 +114,8 @@ daly_calc_paf_los <- function(
   los_draws = NULL,
   profile_draws = NULL,
   conf_level = 0.95,
-  by_profile = FALSE
+  by_profile = FALSE,
+  return_draws = FALSE
 ) {
   # Input validation
   if (!is.list(profiles_with_los) || is.data.frame(profiles_with_los)) {
@@ -371,10 +372,16 @@ daly_calc_paf_los <- function(
     lo <- hi <- rep(NA_real_, n_row)
     nd <- rep(0L, n_row)
     src <- rep(NA_character_, n_row)
+    draw_mat <- NULL
+    if (return_draws) {
+      nb <- max(c(0L, vapply(term_draws, function(td) if (is.null(td)) 0L else length(td$draws), integer(1))))
+      draw_mat <- matrix(NA_real_, nrow = n_row, ncol = nb)
+    }
     for (i in seq_len(n_row)) {
       td <- term_draws[[i]]
       if (is.null(td) || !length(td$draws)) next
       y <- out$I_L[i] * out[[plk_col]][i] * out$DW_L[i] * td$draws
+      if (return_draws) draw_mat[i, seq_along(y)] <- y
       lo[i] <- stats::quantile(y, alpha, na.rm = TRUE, names = FALSE)
       hi[i] <- stats::quantile(y, 1 - alpha, na.rm = TRUE, names = FALSE)
       nd[i] <- length(td$draws)
@@ -398,7 +405,14 @@ daly_calc_paf_los <- function(
     out_col, n_row, out_col, sum(out[[out_col]], na.rm = TRUE)
   ))
 
-  if (!by_profile) return(out)
+  if (return_draws && is.null(los_draws)) {
+    warning("return_draws = TRUE needs los_draws; no draws returned.", call. = FALSE)
+  }
+  draws_out <- if (return_draws && !is.null(los_draws)) draw_mat else NULL
+  if (!by_profile) {
+    if (return_draws) return(list(total = out, draws = draws_out))
+    return(out)
+  }
 
   # Profile-level YLD: one row per (hospital x) pathogen x resistant profile;
   # rows sum to the pathogen total. Intervals use the same paired draws.
@@ -426,7 +440,9 @@ daly_calc_paf_los <- function(
   prof_tbl <- do.call(rbind, prof_list)
   if (is.null(prof_tbl)) prof_tbl <- data.frame()
   rownames(prof_tbl) <- NULL
-  list(total = out, by_profile = prof_tbl)
+  res <- list(total = out, by_profile = prof_tbl)
+  if (return_draws) res$draws <- draws_out
+  res
 }
 
 # Draws of the profile term sum_delta R'_delta * LOSR_d*(delta) (associated) or
@@ -616,6 +632,12 @@ daly_calc_paf_los <- function(
 #' @param conf_level Numeric. Confidence level of the interval. Default 0.95.
 #' @param by_profile Logical. Also return YLD per resistant profile. Default
 #'   \code{FALSE}.
+#' @param return_draws Logical. Also return the YLD of every paired draw
+#'   (needs \code{los_draws}): the result is then a list with \code{total},
+#'   \code{draws} (a matrix, one row per row of \code{total} and one column
+#'   per draw; column b uses LOS draw b and profile draw b) and, with
+#'   \code{by_profile}, \code{by_profile}. Used by \code{daly_calc_daly()}.
+#'   Default \code{FALSE}.
 #'
 #' @section Profile-level output:
 #' With \code{by_profile = TRUE} the result is a list: \code{total} (the
@@ -660,7 +682,8 @@ daly_calc_yld_associated <- function(
   los_draws = NULL,
   profile_draws = NULL,
   conf_level = 0.95,
-  by_profile = FALSE
+  by_profile = FALSE,
+  return_draws = FALSE
 ) {
   .daly_yld_direct(
     mode = "associated",
@@ -684,7 +707,8 @@ daly_calc_yld_associated <- function(
     los_draws = los_draws,
     profile_draws = profile_draws,
     conf_level = conf_level,
-    by_profile = by_profile
+    by_profile = by_profile,
+    return_draws = return_draws
   )
 }
 
@@ -743,7 +767,8 @@ daly_calc_yld_attributable <- function(
   los_draws = NULL,
   profile_draws = NULL,
   conf_level = 0.95,
-  by_profile = FALSE
+  by_profile = FALSE,
+  return_draws = FALSE
 ) {
   .daly_yld_direct(
     mode = "attributable",
@@ -767,6 +792,7 @@ daly_calc_yld_attributable <- function(
     los_draws = los_draws,
     profile_draws = profile_draws,
     conf_level = conf_level,
-    by_profile = by_profile
+    by_profile = by_profile,
+    return_draws = return_draws
   )
 }

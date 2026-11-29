@@ -275,7 +275,8 @@ daly_calc_base_yll <- function(data,
   mort_draws = NULL,
   profile_draws = NULL,
   conf_level = 0.95,
-  by_profile = FALSE
+  by_profile = FALSE,
+  return_draws = FALSE
 ) {
   if (!is.list(profiles_with_rr) || is.data.frame(profiles_with_rr)) {
     stop("profiles_with_rr must be the named list returned by daly_assign_mortality_rr_to_profiles().")
@@ -365,12 +366,18 @@ daly_calc_base_yll <- function(data,
   out$YLL_k <- out[[base_yll_col]] * out[[plk_col]]
   out[[frac_col]] <- frac
   out[[out_col]] <- out$YLL_k * frac
+  draw_mat <- NULL
   if (!is.null(mort_draws)) {
     lo <- hi <- rep(NA_real_, n_row); nd <- rep(0L, n_row); src <- rep(NA_character_, n_row)
+    if (return_draws) {
+      nb <- max(c(0L, vapply(fr, function(r) if (is.null(r)) 0L else length(r$draws), integer(1))))
+      draw_mat <- matrix(NA_real_, nrow = n_row, ncol = nb)
+    }
     for (i in seq_len(n_row)) {
       r <- fr[[i]]
       if (is.null(r) || !length(r$draws)) next
       y <- out$YLL_k[i] * r$draws
+      if (return_draws) draw_mat[i, seq_along(y)] <- y
       lo[i] <- stats::quantile(y, alpha, na.rm = TRUE, names = FALSE)
       hi[i] <- stats::quantile(y, 1 - alpha, na.rm = TRUE, names = FALSE)
       nd[i] <- length(r$draws); src[i] <- r$source
@@ -416,6 +423,10 @@ daly_calc_base_yll <- function(data,
   }
   rownames(by_pk) <- NULL
   res <- list(total = out, by_pathogen = by_pk)
+  if (return_draws) {
+    if (is.null(mort_draws)) warning("return_draws = TRUE needs mort_draws; no draws returned.", call. = FALSE)
+    res$draws <- draw_mat
+  }
   if (!by_profile) return(res)
 
   # Per resistant profile: rows sum to the row's total
@@ -581,6 +592,10 @@ daly_calc_base_yll <- function(data,
 #'   draws (see "Intervals").
 #' @param conf_level Numeric. Confidence level. Default 0.95.
 #' @param by_profile Logical. Also return YLL per resistant profile.
+#' @param return_draws Logical. Also return \code{draws}: a matrix of the YLL
+#'   of every paired draw, one row per row of \code{total} and one column per
+#'   draw (column b uses mortality draw b and profile draw b). Needs
+#'   \code{mort_draws}. Used by \code{daly_calc_daly()}.
 #'
 #' @return A list: \code{total} (\code{P_Lk_fatal_tbl} with \code{YLL_k} =
 #'   base YLL x P, the fraction and \code{YLL_associated}, with
@@ -606,7 +621,8 @@ daly_calc_yll_associated <- function(
   mort_draws = NULL,
   profile_draws = NULL,
   conf_level = 0.95,
-  by_profile = FALSE
+  by_profile = FALSE,
+  return_draws = FALSE
 ) {
   .daly_yll_direct(
     mode = "associated", profiles_with_rr = profiles_with_rr, P_Lk_fatal_tbl = P_Lk_fatal_tbl,
@@ -614,7 +630,7 @@ daly_calc_yll_associated <- function(
     facility_col = facility_col, probability_col = probability_col,
     dominant_class_col = dominant_class_col, rr_col = rr_col, out_col = "YLL_associated",
     mort_draws = mort_draws, profile_draws = profile_draws, conf_level = conf_level,
-    by_profile = by_profile
+    by_profile = by_profile, return_draws = return_draws
   )
 }
 
@@ -651,7 +667,8 @@ daly_calc_yll_attributable <- function(
   mort_draws = NULL,
   profile_draws = NULL,
   conf_level = 0.95,
-  by_profile = FALSE
+  by_profile = FALSE,
+  return_draws = FALSE
 ) {
   .daly_yll_direct(
     mode = "attributable", profiles_with_rr = profiles_with_rr, P_Lk_fatal_tbl = P_Lk_fatal_tbl,
@@ -659,7 +676,7 @@ daly_calc_yll_attributable <- function(
     facility_col = facility_col, probability_col = probability_col,
     dominant_class_col = dominant_class_col, rr_col = rr_col, out_col = "YLL_attributable",
     mort_draws = mort_draws, profile_draws = profile_draws, conf_level = conf_level,
-    by_profile = by_profile
+    by_profile = by_profile, return_draws = return_draws
   )
 }
 

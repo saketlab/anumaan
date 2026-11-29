@@ -176,6 +176,10 @@ test_that("YLL intervals pair mortality draws with profile draws", {
   expect_equal(a$YLL_associated_upper, unname(quantile(y, 0.975)))
   expect_equal(a$uncertainty_sources, "RR + profile")
   expect_equal(a$n_draws, 200L)
+  w <- suppressMessages(daly_calc_yll_associated(prof, tbl, facility_col = "hospital", mort_draws = md,
+                                                 profile_draws = pdraw, return_draws = TRUE))
+  expect_equal(dim(w$draws), c(1L, 200L))
+  expect_equal(as.numeric(w$draws[1, ]), y)
   r <- suppressMessages(daly_calc_yll_attributable(prof, tbl, facility_col = "hospital", mort_draws = md))$total
   expect_equal(r$uncertainty_sources, "RR only")
   expect_true(r$YLL_attributable_lower < r$YLL_attributable && r$YLL_attributable < r$YLL_attributable_upper)

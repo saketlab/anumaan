@@ -1,3 +1,15 @@
+# anumaan 0.1.0.9050
+
+* New `daly_calc_daly()` adds YLL and YLD into DALYs associated with and
+  attributable to resistance per group (e.g. hospital x syndrome x
+  pathogen). A group with only YLL or only YLD counts the missing side as 0.
+  With the YLD and YLL draws it adds them draw by draw and returns
+  percentile intervals.
+* `daly_calc_yld_associated()`, `daly_calc_yld_attributable()`,
+  `daly_calc_yll_associated()` and `daly_calc_yll_attributable()` gain
+  `return_draws`: with `TRUE` the result also holds `draws`, a matrix with
+  one row per row of `total` and one column per paired draw.
+
 # anumaan 0.1.0.9049
 
 * `daly_fit_mortality_rr()` is rewritten to match `daly_fit_los_rr()`. It

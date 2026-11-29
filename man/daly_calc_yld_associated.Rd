@@ -23,7 +23,8 @@ daly_calc_yld_associated(
   los_draws = NULL,
   profile_draws = NULL,
   conf_level = 0.95,
-  by_profile = FALSE
+  by_profile = FALSE,
+  return_draws = FALSE
 )
 }
 \arguments{
@@ -101,6 +102,13 @@ only (\code{uncertainty_sources = "LOS only"}).}
 
 \item{by_profile}{Logical. Also return YLD per resistant profile. Default
 \code{FALSE}.}
+
+\item{return_draws}{Logical. Also return the YLD of every paired draw
+(needs \code{los_draws}): the result is then a list with \code{total},
+\code{draws} (a matrix, one row per row of \code{total} and one column
+per draw; column b uses LOS draw b and profile draw b) and, with
+\code{by_profile}, \code{by_profile}. Used by \code{daly_calc_daly()}.
+Default \code{FALSE}.}
 }
 \value{
 \code{P_Lk_prime_tbl} augmented with \code{I_L}, \code{DW_L},
