@@ -41,7 +41,9 @@ Default \code{"final_outcome_date"}.}
 
 \item{final_outcome_col}{Character. Default \code{"final_outcome"}.}
 
-\item{final_outcome_value}{Character. Default \code{"Discharged"}.}
+\item{final_outcome_value}{Character vector. Final outcome value(s) of the
+admissions kept, e.g. \code{c("Discharged", "LAMA")} to add patients who
+left against medical advice. Default \code{"Discharged"}.}
 
 \item{max_los}{Numeric. Upper cap on LOS in days; patients exceeding this
 are excluded. Default \code{200}.}
@@ -54,7 +56,7 @@ Data frame with one row per distinct patient x facility x LOS
 Computes hospital length of stay with a single definition for every
 patient, regardless of infection type (HAI/CAI) or culture date:
 \deqn{LOS = final\ outcome\ (discharge)\ date - admission\ date}
-Only patients whose final outcome equals \code{final_outcome_value}
+Only patients whose final outcome is one of \code{final_outcome_value}
 (default \code{"Discharged"}) are retained. LOS is \code{NA} when either
 date is missing; such patients are excluded. A checkpoint reports how many
 discharged patients are missing a discharge date. Rows with LOS <= 0 or

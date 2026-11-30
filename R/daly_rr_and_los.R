@@ -69,7 +69,7 @@
 #' Computes hospital length of stay with a single definition for every
 #' patient, regardless of infection type (HAI/CAI) or culture date:
 #' \deqn{LOS = final\ outcome\ (discharge)\ date - admission\ date}
-#' Only patients whose final outcome equals \code{final_outcome_value}
+#' Only patients whose final outcome is one of \code{final_outcome_value}
 #' (default \code{"Discharged"}) are retained. LOS is \code{NA} when either
 #' date is missing; such patients are excluded. A checkpoint reports how many
 #' discharged patients are missing a discharge date. Rows with LOS <= 0 or
@@ -82,7 +82,9 @@
 #' @param date_discharge_col Character. Final outcome / discharge date column.
 #'   Default \code{"final_outcome_date"}.
 #' @param final_outcome_col Character. Default \code{"final_outcome"}.
-#' @param final_outcome_value Character. Default \code{"Discharged"}.
+#' @param final_outcome_value Character vector. Final outcome value(s) of the
+#'   admissions kept, e.g. \code{c("Discharged", "LAMA")} to add patients who
+#'   left against medical advice. Default \code{"Discharged"}.
 #' @param syndrome_col Character. Syndrome column name. Only used when
 #'   \code{syndrome_name} is not \code{NULL}. Default \code{"syndrome"}.
 #' @param syndrome_name Character or \code{NULL}. If provided, only patients
@@ -163,14 +165,14 @@ daly_compute_patient_los <- function(
   }
 
   # Checkpoint: discharge date coverage
-  discharged_data <- data[data[[final_outcome_col]] == final_outcome_value, ]
+  discharged_data <- data[data[[final_outcome_col]] %in% final_outcome_value, ]
   n_total <- nrow(discharged_data)
   n_no_disc <- sum(is.na(as.Date(discharged_data[[date_discharge_col]])))
 
   if (n_no_disc > 0L) {
     message(sprintf(
-      "Checkpoint: %d of %d discharged patient(s) are missing a discharge date.",
-      n_no_disc, n_total
+      "Checkpoint: %d of %d patient(s) with outcome %s are missing an outcome date.",
+      n_no_disc, n_total, paste(final_outcome_value, collapse = "/")
     ))
     message(
       "  -> Patients with a missing discharge date are excluded (LOS = NA)."
@@ -181,7 +183,7 @@ daly_compute_patient_los <- function(
   # infection type (HAI/CAI) and culture date.
   # LOS = final outcome (discharge) date - admission date; NA if either is missing.
   los_data <- data %>%
-    dplyr::filter(.data[[final_outcome_col]] == final_outcome_value) %>%
+    dplyr::filter(.data[[final_outcome_col]] %in% final_outcome_value) %>%
     dplyr::mutate(
       .adm = as.Date(.data[[date_admission_col]]),
       .disc = as.Date(.data[[date_discharge_col]]),
@@ -380,7 +382,9 @@ daly_compute_patient_los <- function(
 #'   covariates from each admission's earliest culture of the pathogen. When
 #'   absent, the first row is used.
 #' @param final_outcome_col,final_outcome_value Character. Final outcome column
-#'   and the value marking discharged admissions.
+#'   and the value(s) of the admissions used (default \code{"Discharged"}; a
+#'   vector such as \code{c("Discharged", "LAMA", "Referred")} adds those
+#'   outcomes).
 #' @param age_col,sex_col Character or \code{NULL}. Age and sex columns;
 #'   \code{NULL} leaves the covariate out.
 #' @param unit_type_col Character or \code{NULL}. Ward / ICU column.

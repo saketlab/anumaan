@@ -1,3 +1,11 @@
+# anumaan 0.1.0.9051
+
+* `daly_compute_patient_los()` and `daly_fit_los_rr()` accept several values
+  in `final_outcome_value`, e.g. `c("Discharged", "LAMA", "Referred")`, so
+  length of stay can be computed for patients who left against medical advice
+  or were referred as well as for discharged patients. A single value works
+  as before.
+
 # anumaan 0.1.0.9050
 
 * New `daly_calc_daly()` adds YLL and YLD into DALYs associated with and

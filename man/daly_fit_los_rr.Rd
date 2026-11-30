@@ -78,7 +78,9 @@ covariates from each admission's earliest culture of the pathogen. When
 absent, the first row is used.}
 
 \item{final_outcome_col, final_outcome_value}{Character. Final outcome column
-and the value marking discharged admissions.}
+and the value(s) of the admissions used (default \code{"Discharged"}; a
+vector such as \code{c("Discharged", "LAMA", "Referred")} adds those
+outcomes).}
 
 \item{age_col, sex_col}{Character or \code{NULL}. Age and sex columns;
 \code{NULL} leaves the covariate out.}
