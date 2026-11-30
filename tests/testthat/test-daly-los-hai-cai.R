@@ -218,3 +218,18 @@ test_that("daly_fit_los_rr_distribution() errors clearly when infection_type_col
     "infection_type"
   )
 })
+
+test_that("final_outcome_value accepts several outcomes (LAMA / Referred sensitivity)", {
+  d <- rbind(
+    .los_rows("D1", "2026-01-01", "2026-01-06", outcome = "Discharged"),
+    .los_rows("L1", "2026-01-01", "2026-01-04", outcome = "LAMA"),
+    .los_rows("R1", "2026-01-01", "2026-01-09", outcome = "Referred"),
+    .los_rows("X1", "2026-01-01", "2026-01-03", outcome = "Death")
+  )
+  expect_equal(.los(d)$PatientInformation_id, "D1")
+  both <- .los(d, final_outcome_value = c("Discharged", "LAMA"))
+  expect_setequal(both$PatientInformation_id, c("D1", "L1"))
+  all3 <- .los(d, final_outcome_value = c("Discharged", "LAMA", "Referred"))
+  expect_equal(all3$LOS_days[match(c("D1", "L1", "R1"), all3$PatientInformation_id)], c(5, 3, 8))
+  expect_false("X1" %in% all3$PatientInformation_id)
+})
