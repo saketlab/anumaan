@@ -31,7 +31,7 @@ model with log link to the length of stay (LOS) of discharged admissions:"><meta
 
     <a class="navbar-brand me-2" href="../index.html">anumaan</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.0.9050</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.0.9051</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -177,7 +177,9 @@ absent, the first row is used.</p></dd>
 
 <dt id="arg-final-outcome-col-final-outcome-value">final_outcome_col, final_outcome_value<a class="anchor" aria-label="anchor" href="#arg-final-outcome-col-final-outcome-value"></a></dt>
 <dd><p>Character. Final outcome column
-and the value marking discharged admissions.</p></dd>
+and the value(s) of the admissions used (default <code>"Discharged"</code>; a
+vector such as <code>c("Discharged", "LAMA", "Referred")</code> adds those
+outcomes).</p></dd>
 
 
 <dt id="arg-age-col-sex-col">age_col, sex_col<a class="anchor" aria-label="anchor" href="#arg-age-col-sex-col"></a></dt>

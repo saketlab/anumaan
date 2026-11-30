@@ -3,7 +3,7 @@
 Computes hospital length of stay with a single definition for every
 patient, regardless of infection type (HAI/CAI) or culture date: \$\$LOS
 = final\\ outcome\\ (discharge)\\ date - admission\\ date\$\$ Only
-patients whose final outcome equals `final_outcome_value` (default
+patients whose final outcome is one of `final_outcome_value` (default
 `"Discharged"`) are retained. LOS is `NA` when either date is missing;
 such patients are excluded. A checkpoint reports how many discharged
 patients are missing a discharge date. Rows with LOS \<= 0 or LOS \>
@@ -71,7 +71,9 @@ daly_compute_patient_los(
 
 - final_outcome_value:
 
-  Character. Default `"Discharged"`.
+  Character vector. Final outcome value(s) of the admissions kept, e.g.
+  `c("Discharged", "LAMA")` to add patients who left against medical
+  advice. Default `"Discharged"`.
 
 - max_los:
 

@@ -102,8 +102,9 @@ daly_fit_los_rr(
 
 - final_outcome_col, final_outcome_value:
 
-  Character. Final outcome column and the value marking discharged
-  admissions.
+  Character. Final outcome column and the value(s) of the admissions
+  used (default `"Discharged"`; a vector such as
+  `c("Discharged", "LAMA", "Referred")` adds those outcomes).
 
 - age_col, sex_col:
 

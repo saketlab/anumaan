@@ -29,7 +29,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">anumaan</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.0.9050</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.0.9051</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -68,6 +68,11 @@
       <small>Source: <a href="https://github.com/saketlab/anumaan/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.1.0.9051" id="anumaan-0109051">anumaan 0.1.0.9051<a class="anchor" aria-label="anchor" href="#anumaan-0109051"></a></h2>
+<ul><li>
+<code><a href="../reference/daly_compute_patient_los.html">daly_compute_patient_los()</a></code> and <code><a href="../reference/daly_fit_los_rr.html">daly_fit_los_rr()</a></code> accept several values in <code>final_outcome_value</code>, e.g. <code>c("Discharged", "LAMA", "Referred")</code>, so length of stay can be computed for patients who left against medical advice or were referred as well as for discharged patients. A single value works as before.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.1.0.9050" id="anumaan-0109050">anumaan 0.1.0.9050<a class="anchor" aria-label="anchor" href="#anumaan-0109050"></a></h2>
 <ul><li>New <code><a href="../reference/daly_calc_daly.html">daly_calc_daly()</a></code> adds YLL and YLD into DALYs associated with and attributable to resistance per group (e.g. hospital x syndrome x pathogen). A group with only YLL or only YLD counts the missing side as 0. With the YLD and YLL draws it adds them draw by draw and returns percentile intervals.</li>

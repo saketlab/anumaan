@@ -1,5 +1,15 @@
 # Changelog
 
+## anumaan 0.1.0.9051
+
+- [`daly_compute_patient_los()`](https://saketlab.github.io/anumaan/reference/daly_compute_patient_los.md)
+  and
+  [`daly_fit_los_rr()`](https://saketlab.github.io/anumaan/reference/daly_fit_los_rr.md)
+  accept several values in `final_outcome_value`,
+  e.g. `c("Discharged", "LAMA", "Referred")`, so length of stay can be
+  computed for patients who left against medical advice or were referred
+  as well as for discharged patients. A single value works as before.
+
 ## anumaan 0.1.0.9050
 
 - New
