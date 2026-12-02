@@ -596,6 +596,8 @@ Exploratory plots for AMR surveillance data
   : Plot Unique Patient Count by Hospital
 - [`plot_syndrome_distribution()`](https://saketlab.github.io/anumaan/reference/plot_syndrome_distribution.md)
   : Plot Syndrome Distribution
+- [`plot_syndrome_by_facility()`](https://saketlab.github.io/anumaan/reference/plot_syndrome_by_facility.md)
+  : Plot Infectious-Syndrome Distribution Across Facilities (Stacked)
 - [`plot_resistance_by_agebin()`](https://saketlab.github.io/anumaan/reference/plot_resistance_by_agebin.md)
   : Resistance proportion by age group
 - [`plot_resistance_by_organism()`](https://saketlab.github.io/anumaan/reference/plot_resistance_by_organism.md)

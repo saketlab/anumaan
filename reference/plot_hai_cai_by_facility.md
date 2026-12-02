@@ -15,6 +15,7 @@ plot_hai_cai_by_facility(
   admission_col = "admission_date",
   culture_col = "culture_date",
   hai_threshold_hours = 48,
+  infection_col = NULL,
   hai_label = "HAI",
   cai_label = "CAI",
   colours = NULL,
@@ -50,7 +51,15 @@ plot_hai_cai_by_facility(
 - hai_threshold_hours:
 
   Numeric. Hours from admission to first culture at or above which a
-  case is classified as HAI. Default `48`.
+  case is classified as HAI. Default `48`. Ignored when `infection_col`
+  is supplied.
+
+- infection_col:
+
+  Character or `NULL`. Column holding an existing HAI/CAI classification
+  (e.g. `"infection_type"`). When supplied, it is used instead of the
+  dates and `admission_col` / `culture_col` are not required. Default
+  `NULL` (derive from dates).
 
 - hai_label:
 
@@ -95,5 +104,10 @@ date is used. If the time from admission to that culture is \\\geq\\
 otherwise CAI. The existing `type_of_infection` column in the dataset is
 *ignored* – classification is derived entirely from dates.
 
+**Using an existing classification:** when `infection_col` is supplied,
+the dates are not used. A patient is HAI if any of their rows is
+`hai_label` in that column, otherwise CAI if any row is `cai_label`;
+patients with neither (e.g. `"Unknown"`) are dropped.
+
 **Deduplication:** one classification per patient per centre (earliest
-culture date).
+culture date, or any-HAI when `infection_col` is used).

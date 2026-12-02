@@ -37,7 +37,7 @@ above."><meta property="og:image" content="https://saketlab.github.io/anumaan/lo
 
     <a class="navbar-brand me-2" href="../index.html">anumaan</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.0.9051</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.0.9052</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -94,6 +94,7 @@ above.</p>
 <span>  admission_col <span class="op">=</span> <span class="st">"admission_date"</span>,</span>
 <span>  culture_col <span class="op">=</span> <span class="st">"culture_date"</span>,</span>
 <span>  hai_threshold_hours <span class="op">=</span> <span class="fl">48</span>,</span>
+<span>  infection_col <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  hai_label <span class="op">=</span> <span class="st">"HAI"</span>,</span>
 <span>  cai_label <span class="op">=</span> <span class="st">"CAI"</span>,</span>
 <span>  colours <span class="op">=</span> <span class="cn">NULL</span>,</span>
@@ -134,7 +135,16 @@ Default <code>"culture_date"</code>.</p></dd>
 
 <dt id="arg-hai-threshold-hours">hai_threshold_hours<a class="anchor" aria-label="anchor" href="#arg-hai-threshold-hours"></a></dt>
 <dd><p>Numeric. Hours from admission to first
-culture at or above which a case is classified as HAI. Default <code>48</code>.</p></dd>
+culture at or above which a case is classified as HAI. Default <code>48</code>.
+Ignored when <code>infection_col</code> is supplied.</p></dd>
+
+
+<dt id="arg-infection-col">infection_col<a class="anchor" aria-label="anchor" href="#arg-infection-col"></a></dt>
+<dd><p>Character or <code>NULL</code>. Column holding an
+existing HAI/CAI classification (e.g. <code>"infection_type"</code>). When
+supplied, it is used instead of the dates and <code>admission_col</code> /
+<code>culture_col</code> are not required. Default <code>NULL</code> (derive from
+dates).</p></dd>
 
 
 <dt id="arg-hai-label">hai_label<a class="anchor" aria-label="anchor" href="#arg-hai-label"></a></dt>
@@ -183,8 +193,13 @@ culture date is used. If the time from admission to that culture is
 classified as HAI; otherwise CAI. The existing <code>type_of_infection</code>
 column in the dataset is <em>ignored</em> – classification is derived
 entirely from dates.</p>
+<p><strong>Using an existing classification:</strong> when <code>infection_col</code> is
+supplied, the dates are not used. A patient is HAI if any of their rows is
+<code>hai_label</code> in that column, otherwise CAI if any row is
+<code>cai_label</code>; patients with neither (e.g. <code>"Unknown"</code>) are
+dropped.</p>
 <p><strong>Deduplication:</strong> one classification per patient per centre
-(earliest culture date).</p>
+(earliest culture date, or any-HAI when <code>infection_col</code> is used).</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
