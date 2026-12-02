@@ -386,6 +386,7 @@ reference:
   - plot_outcome_by_year
   - plot_patients_by_hospital
   - plot_syndrome_distribution
+  - plot_syndrome_by_facility
   - plot_resistance_by_agebin
   - plot_resistance_by_organism
 
