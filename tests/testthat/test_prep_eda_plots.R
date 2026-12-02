@@ -131,6 +131,28 @@ test_that("plot_hai_cai_by_facility returns ggplot and errors on missing column"
   expect_error(plot_hai_cai_by_facility(bad), "Column\\(s\\) not found")
 })
 
+test_that("plot_hai_cai_by_facility uses infection_col (any-HAI per patient) when given", {
+  d <- data.frame(
+    pid  = c("p1", "p1", "p2", "p3", "p4", "p4"),
+    ctr  = c("A", "A", "A", "B", "B", "B"),
+    type = c("CAI", "HAI", "CAI", "Unknown", "CAI", "CAI"),
+    stringsAsFactors = FALSE
+  )
+  # no date columns needed
+  p <- plot_hai_cai_by_facility(d, patient_col = "pid", center_col = "ctr",
+                                infection_col = "type")
+  expect_s3_class(p, "ggplot")
+  pd <- p$data
+  got <- stats::setNames(pd$n_patients, paste(pd$ctr, pd$infection_type_derived))
+  expect_equal(got[["A HAI"]], 1L) # p1: CAI then HAI -> HAI
+  expect_equal(got[["A CAI"]], 1L) # p2
+  expect_equal(got[["B CAI"]], 1L) # p4; p3 (Unknown) dropped
+  expect_false("B HAI" %in% names(got))
+  expect_match(p$labels$title, "cleaned type")
+  expect_error(plot_hai_cai_by_facility(d, patient_col = "pid", center_col = "ctr",
+                                        infection_col = "nope"), "Column\\(s\\) not found")
+})
+
 test_that("plot_location_by_facility returns ggplot and errors on missing column", {
   expect_s3_class(plot_location_by_facility(make_amr_data()), "ggplot")
   bad <- make_amr_data()
@@ -185,6 +207,35 @@ test_that("plot_syndrome_distribution returns ggplot for all modes and errors co
   bad <- make_amr_data()
   bad$infectious_syndrome <- NULL
   expect_error(plot_syndrome_distribution(bad), "Column\\(s\\) not found")
+})
+
+test_that("plot_syndrome_by_facility groups syndromes and counts patients per centre", {
+  d <- data.frame(
+    pid = c("p1", "p1", "p2", "p3", "p3", "p4", "p5"),
+    ctr = c("A", "A", "A", "A", "A", "B", "B"),
+    syn = c("Bloodstream infection", "Unassigned", "Unassigned",
+            "Urinary tract infections and pyelonephritis",
+            "Lower respiratory infections and all related infections in the thorax",
+            "Endocarditis and other cardiac infections", ""),
+    stringsAsFactors = FALSE
+  )
+  p <- plot_syndrome_by_facility(d, patient_col = "pid", syndrome_col = "syn",
+                                 center_col = "ctr")
+  expect_s3_class(p, "ggplot")
+  pd <- p$data
+  get <- function(c, g) pd$n[pd$center == c & pd$grp == g]
+  expect_equal(get("A", "Bloodstream infection"), 1L)   # p1 (its Unassigned row dropped)
+  expect_equal(get("A", "Unassigned"), 1L)              # p2 only
+  expect_equal(get("A", "Urinary tract infection"), 1L) # p3 counted in UTI and LRI
+  expect_equal(get("A", "Lower respiratory infection"), 1L)
+  expect_equal(get("B", "Other / unspecified"), 1L)     # endocarditis -> other
+  expect_equal(get("B", "Unassigned"), 1L)              # blank -> unassigned
+  expect_equal(unique(pd$n_patients[pd$center == "A"]), 3L)
+  expect_equal(unique(pd$n_patients[pd$center == "Overall"]), 5L)
+  expect_equal(sum(pd$pct[pd$center == "A"]), 100)
+  bad <- d; bad$syn <- NULL
+  expect_error(plot_syndrome_by_facility(bad, patient_col = "pid", syndrome_col = "syn",
+                                         center_col = "ctr"), "Column\\(s\\) not found")
 })
 
 test_that("plot_resistance_by_agebin returns ggplot for all modes and errors correctly", {

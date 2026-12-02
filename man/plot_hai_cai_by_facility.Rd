@@ -11,6 +11,7 @@ plot_hai_cai_by_facility(
   admission_col = "admission_date",
   culture_col = "culture_date",
   hai_threshold_hours = 48,
+  infection_col = NULL,
   hai_label = "HAI",
   cai_label = "CAI",
   colours = NULL,
@@ -36,7 +37,14 @@ Default \code{"admission_date"}.}
 Default \code{"culture_date"}.}
 
 \item{hai_threshold_hours}{Numeric. Hours from admission to first
-culture at or above which a case is classified as HAI. Default \code{48}.}
+culture at or above which a case is classified as HAI. Default \code{48}.
+Ignored when \code{infection_col} is supplied.}
+
+\item{infection_col}{Character or \code{NULL}. Column holding an
+existing HAI/CAI classification (e.g. \code{"infection_type"}). When
+supplied, it is used instead of the dates and \code{admission_col} /
+\code{culture_col} are not required. Default \code{NULL} (derive from
+dates).}
 
 \item{hai_label}{Character. Label for HAI bars.
 Default \code{"HAI"}.}
@@ -76,6 +84,12 @@ classified as HAI; otherwise CAI. The existing \code{type_of_infection}
 column in the dataset is \emph{ignored} -- classification is derived
 entirely from dates.
 
+\strong{Using an existing classification:} when \code{infection_col} is
+supplied, the dates are not used. A patient is HAI if any of their rows is
+\code{hai_label} in that column, otherwise CAI if any row is
+\code{cai_label}; patients with neither (e.g. \code{"Unknown"}) are
+dropped.
+
 \strong{Deduplication:} one classification per patient per centre
-(earliest culture date).
+(earliest culture date, or any-HAI when \code{infection_col} is used).
 }

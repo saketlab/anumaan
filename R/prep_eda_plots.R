@@ -3142,8 +3142,14 @@ plot_mono_poly_by_facility <- function(data,
 #' column in the dataset is \emph{ignored} -- classification is derived
 #' entirely from dates.
 #'
+#' \strong{Using an existing classification:} when \code{infection_col} is
+#' supplied, the dates are not used. A patient is HAI if any of their rows is
+#' \code{hai_label} in that column, otherwise CAI if any row is
+#' \code{cai_label}; patients with neither (e.g. \code{"Unknown"}) are
+#' dropped.
+#'
 #' \strong{Deduplication:} one classification per patient per centre
-#' (earliest culture date).
+#' (earliest culture date, or any-HAI when \code{infection_col} is used).
 #'
 #' @param data                  Data frame. Long-format AMR dataset.
 #' @param patient_col           Character. Patient ID column.
@@ -3156,6 +3162,12 @@ plot_mono_poly_by_facility <- function(data,
 #'   Default \code{"culture_date"}.
 #' @param hai_threshold_hours   Numeric. Hours from admission to first
 #'   culture at or above which a case is classified as HAI. Default \code{48}.
+#'   Ignored when \code{infection_col} is supplied.
+#' @param infection_col         Character or \code{NULL}. Column holding an
+#'   existing HAI/CAI classification (e.g. \code{"infection_type"}). When
+#'   supplied, it is used instead of the dates and \code{admission_col} /
+#'   \code{culture_col} are not required. Default \code{NULL} (derive from
+#'   dates).
 #' @param hai_label             Character. Label for HAI bars.
 #'   Default \code{"HAI"}.
 #' @param cai_label             Character. Label for CAI bars.
@@ -3178,6 +3190,7 @@ plot_hai_cai_by_facility <- function(data,
                                      admission_col = "admission_date",
                                      culture_col = "culture_date",
                                      hai_threshold_hours = 48,
+                                     infection_col = NULL,
                                      hai_label = "HAI",
                                      cai_label = "CAI",
                                      colours = NULL,
@@ -3186,7 +3199,11 @@ plot_hai_cai_by_facility <- function(data,
                                      syndrome_col = NULL,
                                      syndrome_name = NULL) {
   # 1. validate columns
-  required_cols <- c(patient_col, center_col, admission_col, culture_col)
+  required_cols <- if (is.null(infection_col)) {
+    c(patient_col, center_col, admission_col, culture_col)
+  } else {
+    c(patient_col, center_col, infection_col)
+  }
   missing_cols <- setdiff(required_cols, names(data))
   if (length(missing_cols) > 0) {
     stop(sprintf(
@@ -3214,25 +3231,46 @@ plot_hai_cai_by_facility <- function(data,
   # 2. tidy-eval symbols
   pt_sym <- rlang::sym(patient_col)
   ctr_sym <- rlang::sym(center_col)
-  adm_sym <- rlang::sym(admission_col)
-  cul_sym <- rlang::sym(culture_col)
 
   # 3. classify HAI / CAI -- one row per patient x centre
-  classified <- data %>%
-    dplyr::filter(!is.na(!!adm_sym), !is.na(!!cul_sym)) %>%
-    dplyr::group_by(!!pt_sym, !!ctr_sym) %>%
-    dplyr::slice_min(!!cul_sym, n = 1, with_ties = FALSE) %>%
-    dplyr::ungroup() %>%
-    dplyr::mutate(
-      infection_type_derived = factor(
-        dplyr::if_else(
-          as.numeric(difftime(!!cul_sym, !!adm_sym, units = "hours")) >=
-            hai_threshold_hours,
-          hai_label, cai_label
-        ),
-        levels = c(cai_label, hai_label)
+  if (!is.null(infection_col)) {
+    # existing classification: HAI if any row is HAI, else CAI if any row is
+    # CAI; patients with neither are dropped
+    inf_sym <- rlang::sym(infection_col)
+    classified <- data %>%
+      dplyr::mutate(.inf = trimws(as.character(!!inf_sym))) %>%
+      dplyr::group_by(!!pt_sym, !!ctr_sym) %>%
+      dplyr::summarise(
+        .any_hai = any(.data$.inf == hai_label, na.rm = TRUE),
+        .any_cai = any(.data$.inf == cai_label, na.rm = TRUE),
+        .groups = "drop"
+      ) %>%
+      dplyr::filter(.data$.any_hai | .data$.any_cai) %>%
+      dplyr::mutate(
+        infection_type_derived = factor(
+          dplyr::if_else(.data$.any_hai, hai_label, cai_label),
+          levels = c(cai_label, hai_label)
+        )
       )
-    )
+  } else {
+    adm_sym <- rlang::sym(admission_col)
+    cul_sym <- rlang::sym(culture_col)
+    classified <- data %>%
+      dplyr::filter(!is.na(!!adm_sym), !is.na(!!cul_sym)) %>%
+      dplyr::group_by(!!pt_sym, !!ctr_sym) %>%
+      dplyr::slice_min(!!cul_sym, n = 1, with_ties = FALSE) %>%
+      dplyr::ungroup() %>%
+      dplyr::mutate(
+        infection_type_derived = factor(
+          dplyr::if_else(
+            as.numeric(difftime(!!cul_sym, !!adm_sym, units = "hours")) >=
+              hai_threshold_hours,
+            hai_label, cai_label
+          ),
+          levels = c(cai_label, hai_label)
+        )
+      )
+  }
 
   # 4. count unique patients per centre x infection type
   plot_data <- classified %>%
@@ -3257,10 +3295,14 @@ plot_hai_cai_by_facility <- function(data,
   }
 
   # 6. build plot
-  auto_title <- title %||% sprintf(
-    "HAI vs CAI by Facility (threshold \u2265 %d h from admission)",
-    hai_threshold_hours
-  )
+  auto_title <- title %||% if (!is.null(infection_col)) {
+    sprintf("HAI vs CAI by Facility (cleaned %s)", infection_col)
+  } else {
+    sprintf(
+      "HAI vs CAI by Facility (threshold \u2265 %d h from admission)",
+      hai_threshold_hours
+    )
+  }
 
   p <- ggplot2::ggplot(
     plot_data,
@@ -4789,6 +4831,201 @@ plot_syndrome_distribution <- function(data,
       scales = "free_y"
     )
   }
+
+  return(p)
+}
+
+
+#' Plot Infectious-Syndrome Distribution Across Facilities (Stacked)
+#'
+#' Produces a 100\% stacked bar chart with one bar per centre (plus an
+#' optional pooled \code{"Overall"} bar) showing the share of patients in
+#' each infectious-syndrome group. The \code{n=} under each centre name gives
+#' the number of unique patients in that centre.
+#'
+#' \strong{Grouping:} raw syndrome values are mapped to groups with
+#' \code{syndrome_groups}, a named character vector of case-insensitive
+#' regular expressions (names are the group labels, matched in order).
+#' Values matching no pattern go to \code{other_label}; values matching
+#' \code{unassigned_pattern} (or blank / \code{NA}) go to
+#' \code{unassigned_label}. Set \code{syndrome_groups = NULL} to plot the raw
+#' syndrome values.
+#'
+#' \strong{Counting:} unique patients per centre and group. A patient with
+#' admissions in several syndrome groups is counted once in each; a patient
+#' is \code{unassigned_label} only when none of their records has an
+#' assigned syndrome. Segment shares are computed over these counts, so each
+#' bar sums to 100\%.
+#'
+#' @param data               Data frame. Long-format AMR dataset.
+#' @param patient_col        Character. Patient ID column.
+#'   Default \code{"PatientInformation_id"}.
+#' @param syndrome_col       Character. Syndrome column.
+#'   Default \code{"syndrome_name"}.
+#' @param center_col         Character. Centre column.
+#'   Default \code{"center_name"}.
+#' @param syndrome_groups    Named character vector of regular expressions
+#'   (see Details), or \code{NULL} for raw values. Default groups: BSI, LRI,
+#'   UTI, peritoneal/intra-abdominal, skin, diarrhoea and CNS.
+#' @param other_label        Character. Label for syndromes matching no group.
+#'   Default \code{"Other / unspecified"}.
+#' @param unassigned_pattern Character. Regular expression for unassigned
+#'   values. Default \code{"^unassigned$"}.
+#' @param unassigned_label   Character. Label for unassigned patients.
+#'   Default \code{"Unassigned"}.
+#' @param show_overall       Logical. Add a pooled \code{"Overall"} bar.
+#'   Default \code{TRUE}.
+#' @param label_min_pct      Numeric. Segments below this percentage get no
+#'   in-bar label. Default \code{5}.
+#' @param colours            Named character vector of fill colours keyed by
+#'   group label. Default: a colour-blind-friendly palette with grey for
+#'   other / unassigned.
+#' @param base_size          Numeric. Base font size. Default \code{14}.
+#' @param title              Character. Custom title. Auto-generated if
+#'   \code{NULL}.
+#'
+#' @return A \code{ggplot} object.
+#' @export
+plot_syndrome_by_facility <- function(data,
+                                      patient_col = "PatientInformation_id",
+                                      syndrome_col = "syndrome_name",
+                                      center_col = "center_name",
+                                      syndrome_groups = c(
+                                        "Bloodstream infection" = "^bloodstream",
+                                        "Lower respiratory infection" = "^lower respiratory",
+                                        "Urinary tract infection" = "^urinary tract",
+                                        "Peritoneal / intra-abdominal" = "^peritoneal",
+                                        "Skin and subcutaneous" = "skin",
+                                        "Diarrhoea" = "^diarrh",
+                                        "CNS infection" = "^meningitis|central nervous"
+                                      ),
+                                      other_label = "Other / unspecified",
+                                      unassigned_pattern = "^unassigned$",
+                                      unassigned_label = "Unassigned",
+                                      show_overall = TRUE,
+                                      label_min_pct = 5,
+                                      colours = NULL,
+                                      base_size = 14,
+                                      title = NULL) {
+  # 1. validate columns
+  required_cols <- c(patient_col, syndrome_col, center_col)
+  missing_cols <- setdiff(required_cols, names(data))
+  if (length(missing_cols) > 0) {
+    stop(sprintf(
+      "Column(s) not found in data: %s",
+      paste(missing_cols, collapse = ", ")
+    ))
+  }
+
+  # 2. map raw syndrome values to groups
+  raw <- trimws(as.character(data[[syndrome_col]]))
+  is_un <- is.na(raw) | raw == "" | grepl(unassigned_pattern, raw, ignore.case = TRUE)
+  if (is.null(syndrome_groups)) {
+    grp <- raw
+    levels_assigned <- sort(unique(raw[!is_un]))
+  } else {
+    grp <- rep(other_label, length(raw))
+    hit <- rep(FALSE, length(raw))
+    for (lab in names(syndrome_groups)) {
+      m <- !hit & grepl(syndrome_groups[[lab]], raw, ignore.case = TRUE)
+      grp[m] <- lab
+      hit <- hit | m
+    }
+    levels_assigned <- c(names(syndrome_groups), other_label)
+  }
+  grp[is_un] <- unassigned_label
+  grp_levels <- c(levels_assigned, unassigned_label)
+
+  df <- data.frame(
+    center = as.character(data[[center_col]]),
+    pid = as.character(data[[patient_col]]),
+    grp = grp,
+    stringsAsFactors = FALSE
+  )
+  df <- df[!is.na(df$pid) & !is.na(df$center), ]
+  if (nrow(df) == 0) stop("No rows with non-missing patient and centre.")
+
+  # 3. one row per centre x patient x group; Unassigned only if no
+  #    assigned syndrome for that patient in that centre
+  count_groups <- function(d) {
+    d <- unique(d[, c("center", "pid", "grp")])
+    key <- paste(d$center, d$pid, sep = "||")
+    has_assigned <- tapply(d$grp != unassigned_label, key, any)
+    d <- d[!(d$grp == unassigned_label & has_assigned[key]), ]
+    n_pat <- tapply(d$pid, d$center, function(x) length(unique(x)))
+    cnt <- stats::aggregate(pid ~ center + grp, data = d, FUN = length)
+    names(cnt)[names(cnt) == "pid"] <- "n"
+    cnt$n_patients <- as.integer(n_pat[cnt$center])
+    cnt
+  }
+  plot_df <- count_groups(df)
+  centre_levels <- sort(unique(plot_df$center))
+  if (isTRUE(show_overall)) {
+    pooled <- df
+    pooled$pid <- paste(pooled$center, pooled$pid, sep = "||")
+    pooled$center <- "Overall"
+    plot_df <- rbind(plot_df, count_groups(pooled))
+    centre_levels <- c(centre_levels, "Overall")
+  }
+  tot <- stats::aggregate(n ~ center, data = plot_df, FUN = sum)
+  plot_df$pct <- 100 * plot_df$n / tot$n[match(plot_df$center, tot$center)]
+  plot_df$center <- factor(plot_df$center, levels = centre_levels)
+  plot_df$grp <- factor(plot_df$grp, levels = rev(grp_levels))
+  plot_df$label <- ifelse(plot_df$pct >= label_min_pct,
+    sprintf("%.0f%%", plot_df$pct), ""
+  )
+  n_labels <- unique(plot_df[, c("center", "n_patients")])
+
+  # 4. colours
+  if (is.null(colours)) {
+    pal <- c(
+      "#D55E00", "#0072B2", "#009E73", "#CC79A7", "#E69F00",
+      "#56B4E9", "#F0E442", "#8C564B", "#17BECF", "#BCBD22"
+    )
+    named <- if (is.null(syndrome_groups)) levels_assigned else names(syndrome_groups)
+    n_assigned <- length(named)
+    fills <- if (n_assigned <= length(pal)) {
+      pal[seq_len(n_assigned)]
+    } else {
+      grDevices::colorRampPalette(pal)(n_assigned)
+    }
+    colours <- stats::setNames(fills, named)
+    if (!is.null(syndrome_groups)) colours[other_label] <- "#A6A6A6"
+    colours[unassigned_label] <- "#D9D9D9"
+  }
+
+  # 5. build plot
+  auto_title <- title %||% "Infectious-Syndrome Distribution by Facility"
+  p <- ggplot2::ggplot(
+    plot_df,
+    ggplot2::aes(x = .data$center, y = .data$pct, fill = .data$grp)
+  ) +
+    ggplot2::geom_col(color = "black", width = 0.75, linewidth = 0.3) +
+    ggplot2::geom_text(
+      ggplot2::aes(label = .data$label),
+      position = ggplot2::position_stack(vjust = 0.5),
+      size = 3, color = "black"
+    ) +
+    ggplot2::scale_x_discrete(
+      labels = stats::setNames(
+        sprintf("%s (n=%s)", n_labels$center,
+                formatC(n_labels$n_patients, big.mark = ",", format = "d")),
+        as.character(n_labels$center)
+      )
+    ) +
+    ggplot2::scale_fill_manual(
+      values = colours, breaks = grp_levels, name = "Syndrome"
+    ) +
+    ggplot2::scale_y_continuous(
+      breaks = seq(0, 100, 25), labels = function(x) paste0(x, "%"),
+      expand = ggplot2::expansion(mult = c(0, 0.02))
+    ) +
+    ggplot2::labs(x = "Facility", y = "Share of patients", title = auto_title) +
+    eda_theme(base_size = base_size, legend_position = "right") +
+    ggplot2::theme(
+      axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, vjust = 1, face = "bold"),
+      panel.grid.major.x = ggplot2::element_blank()
+    )
 
   return(p)
 }
